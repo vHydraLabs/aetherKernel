@@ -64,6 +64,19 @@ if [ "$MODE" = aether ]; then
   done
 fi
 
+# The mirror stores every file as 0644 (execute bits were lost when the
+# tarball was re-uploaded). Kbuild runs many helpers directly, so restore
+# +x on files that start with a shebang, outside Samsung's toolchain dir.
+git config core.fileMode false
+git ls-files -z -- . ':!toolchain' | python3 -c '
+import os, stat, sys
+for p in sys.stdin.buffer.read().split(b"\0"):
+    if p and os.path.isfile(p) and not os.path.islink(p):
+        with open(p, "rb") as f:
+            if f.read(2) == b"#!":
+                os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+'
+
 # ---- 3. Reproducible build identity ------------------------------------------
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct 2>/dev/null || git log -1 --format=%ct)}"
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH" '+%a %b %e %H:%M:%S UTC %Y')"
@@ -71,8 +84,14 @@ export KBUILD_BUILD_USER=aether
 export KBUILD_BUILD_HOST=rio-de-janeiro
 export KBUILD_BUILD_VERSION=1
 export ARCH=arm64 SUBARCH=arm64
+# Samsung's Makefile passes --prefix=<dir of ${CROSS}elfedit> to clang. With
+# distro binutils that dir is /usr/bin, where clang then finds the host x86
+# "as" first. Give it a directory that holds only the aarch64 tools.
+XBIN="$WORK/cross-bin"; rm -rf "$XBIN"; mkdir -p "$XBIN"
+for t in "$(dirname "$(command -v "${CROSS}as")")/${CROSS}"*; do ln -s "$t" "$XBIN/"; done
+for t in as ld; do ln -s "$(command -v "${CROSS}$t")" "$XBIN/$t"; done
 MK=(make -C "$SRC" O="$OUT" -j"$JOBS" ARCH=arm64
-    CC="$CLANG" CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE="$CROSS"
+    CC="$CLANG" CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE="$XBIN/$CROSS"
     DTC_EXT="$(command -v dtc)")
 
 # ---- 4. Configuration ------------------------------------------------------
