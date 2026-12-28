@@ -1,0 +1,34 @@
+#!/sbin/sh
+# Aether Kernel restore: flashes the most recent boot backup made by the
+# Aether installer (/sdcard/AetherKernel/backup/boot-*.img) back to the
+# boot partition. SM-G780G only.
+
+OUTFD=/proc/self/fd/$2
+ui_print() { echo "ui_print $*" > "$OUTFD"; echo "ui_print" > "$OUTFD"; }
+abort() { ui_print "$*"; exit 1; }
+
+ui_print "Aether Kernel - restore previous boot image"
+
+model="$(getprop ro.boot.em.model)"
+[ -z "$model" ] && model="$(getprop ro.product.model)"
+[ "$model" = "SM-G780G" ] || abort "Model '$model' is not SM-G780G. Nothing was changed."
+
+block=/dev/block/by-name/boot
+[ -e "$block" ] || block=/dev/block/bootdevice/by-name/boot
+[ -e "$block" ] || abort "boot partition not found. Nothing was changed."
+
+dir=/sdcard/AetherKernel/backup
+[ -d "$dir" ] || dir=/data/media/0/AetherKernel/backup
+latest="$(ls -1 "$dir"/boot-*.img 2>/dev/null | sort | tail -n 1)"
+[ -n "$latest" ] || abort "No backup found in $dir. Restore stock boot.img with Odin instead (see docs/RECOVERY.md)."
+
+# The backup was a raw copy of this partition, so its size must match.
+psize="$(blockdev --getsize64 "$block" 2>/dev/null)"
+bsize="$(wc -c < "$latest")"
+[ -n "$psize" ] && [ "$psize" != "$bsize" ] && abort "Backup size $bsize != partition size $psize. Nothing was changed."
+
+ui_print "Restoring $latest"
+dd if="$latest" of="$block" bs=1048576 || abort "dd failed. Do not reboot; restore boot.img with Odin."
+sync
+ui_print "Done. The previous kernel is back in place."
+exit 0

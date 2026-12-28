@@ -1,0 +1,209 @@
+From 77402a41adeb025749616b2f2ef708bdfb0f7f6f Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Mon, 28 Dec 2026 22:54:15 +0000
+Subject: [PATCH] misc: add Aether Kernel identity interface
+
+Add read-only attributes under /sys/kernel/aether/ (name, version,
+codename, device, api, build, features) so that Aether Kernel Manager
+can detect the kernel and learn which optional features were compiled
+in. Every attribute is 0444 and reports build-time facts; nothing here
+changes kernel behaviour.
+---
+ drivers/misc/Kconfig       |  12 +++
+ drivers/misc/Makefile      |   1 +
+ drivers/misc/aether_info.c | 151 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 164 insertions(+)
+ create mode 100644 drivers/misc/aether_info.c
+
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index 6c4b47326..293b9d1e9 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -647,6 +647,18 @@ source "drivers/misc/cxl/Kconfig"
+ source "drivers/misc/ocxl/Kconfig"
+ source "drivers/misc/cardreader/Kconfig"
+ source "drivers/misc/fpr_FingerprintCard/Kconfig"
++
++config AETHER_INFO
++	bool "Aether Kernel identity interface"
++	depends on SYSFS
++	default n
++	help
++	  Adds read-only attributes under /sys/kernel/aether/ that report the
++	  Aether Kernel version, build information and which optional
++	  features were compiled in. Used by Aether Kernel Manager to detect
++	  the kernel. Changes no kernel behaviour.
++
++	  If unsure, say N.
+ endmenu
+ 
+ config OKL4_USER_VIPC
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 46bf5ee6c..195a32660 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -79,3 +79,4 @@ obj-$(CONFIG_QTI_XR_SMRTVWR_MISC) += qxr-stdalonevwr.o
+ obj-$(CONFIG_FPR_FPC)		+= fpr_FingerprintCard/
+ 
+ obj-$(CONFIG_DEV_RIL_BRIDGE) += dev_ril_bridge.o
++obj-$(CONFIG_AETHER_INFO)	+= aether_info.o
+diff --git a/drivers/misc/aether_info.c b/drivers/misc/aether_info.c
+new file mode 100644
+index 000000000..32c57a94f
+--- /dev/null
++++ b/drivers/misc/aether_info.c
+@@ -0,0 +1,151 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Aether Kernel identity and capability interface.
++ *
++ * Exposes read-only information under /sys/kernel/aether/ so that
++ * userspace (Aether Kernel Manager) can detect the kernel and learn which
++ * optional features were actually compiled in. Nothing here changes
++ * kernel behaviour: every attribute is mode 0444 and reports facts that
++ * are fixed at build time.
++ *
++ * Copyright (C) 2026 Aether Kernel contributors
++ */
++
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/kobject.h>
++#include <linux/module.h>
++#include <linux/sysfs.h>
++#include <linux/utsname.h>
++
++#define AETHER_NAME	"Aether Kernel"
++#define AETHER_VERSION	"27.0"
++#define AETHER_CODENAME	"Rio de Janeiro"
++#define AETHER_DEVICE	"SM-G780G (r8q, SM8250/kona)"
++/* Bumped whenever the set or meaning of attributes changes. */
++#define AETHER_API	1
++
++static struct kobject *aether_kobj;
++
++static ssize_t name_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%s %s \xe2\x80\x93 %s\n",
++			 AETHER_NAME, AETHER_VERSION, AETHER_CODENAME);
++}
++
++static ssize_t version_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%s\n", AETHER_VERSION);
++}
++
++static ssize_t codename_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%s\n", AETHER_CODENAME);
++}
++
++static ssize_t device_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%s\n", AETHER_DEVICE);
++}
++
++static ssize_t api_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%d\n", AETHER_API);
++}
++
++static ssize_t build_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	/* linux_banner holds builder, host and compiler; it ends in '\n'. */
++	return scnprintf(buf, PAGE_SIZE, "release=%s\nversion=%s\nbanner=%s",
++			 init_uts_ns.name.release, init_uts_ns.name.version,
++			 linux_banner);
++}
++
++#define FEATURE(sym, label) \
++	len += scnprintf(buf + len, PAGE_SIZE - len, "%s=%d\n", label, \
++			 IS_ENABLED(sym) ? 1 : 0)
++
++/*
++ * Report build-time facts only. Userspace still probes each sysfs node
++ * before use; this list only explains why a node may be absent.
++ */
++static ssize_t features_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	ssize_t len = 0;
++
++	FEATURE(CONFIG_CPU_FREQ_GOV_SCHEDUTIL, "cpufreq_gov_schedutil");
++	FEATURE(CONFIG_CPU_FREQ_GOV_PERFORMANCE, "cpufreq_gov_performance");
++	FEATURE(CONFIG_CPU_FREQ_GOV_POWERSAVE, "cpufreq_gov_powersave");
++	FEATURE(CONFIG_CPU_FREQ_GOV_CONSERVATIVE, "cpufreq_gov_conservative");
++	FEATURE(CONFIG_CPU_FREQ_GOV_ONDEMAND, "cpufreq_gov_ondemand");
++	FEATURE(CONFIG_CPU_FREQ_GOV_USERSPACE, "cpufreq_gov_userspace");
++	FEATURE(CONFIG_CPU_FREQ_STAT, "cpufreq_stats");
++	FEATURE(CONFIG_ARM_QCOM_CPUFREQ_HW, "cpufreq_hw_lut");
++	FEATURE(CONFIG_QCOM_KGSL, "kgsl");
++	FEATURE(CONFIG_DEVFREQ_GOV_QCOM_ADRENO_TZ, "devfreq_gov_adreno_tz");
++	FEATURE(CONFIG_MQ_IOSCHED_DEADLINE, "iosched_mq_deadline");
++	FEATURE(CONFIG_MQ_IOSCHED_KYBER, "iosched_kyber");
++	FEATURE(CONFIG_IOSCHED_BFQ, "iosched_bfq");
++	FEATURE(CONFIG_ZRAM, "zram");
++	FEATURE(CONFIG_CRYPTO_LZ4, "zram_lz4");
++	FEATURE(CONFIG_SCHED_WALT, "sched_walt");
++	FEATURE(CONFIG_PSI, "psi");
++	FEATURE(CONFIG_THERMAL, "thermal");
++	FEATURE(CONFIG_QTI_THERMAL_LIMITS_DCVS, "thermal_lmh_dcvs");
++	FEATURE(CONFIG_SEC_INPUT_BOOSTER, "sec_input_booster");
++	/*
++	 * CPU and GPU frequency tables are the stock ones. On SM8250 the CPU
++	 * table is read from firmware-programmed hardware (cpufreq-hw LUT) and
++	 * the GPU table is chosen by the silicon speed-bin fuse, so the kernel
++	 * cannot add validated frequencies: Aether does not overclock.
++	 */
++	len += scnprintf(buf + len, PAGE_SIZE - len, "overclock=0\n");
++	return len;
++}
++
++static struct kobj_attribute name_attr = __ATTR_RO(name);
++static struct kobj_attribute version_attr = __ATTR_RO(version);
++static struct kobj_attribute codename_attr = __ATTR_RO(codename);
++static struct kobj_attribute device_attr = __ATTR_RO(device);
++static struct kobj_attribute api_attr = __ATTR_RO(api);
++static struct kobj_attribute build_attr = __ATTR_RO(build);
++static struct kobj_attribute features_attr = __ATTR_RO(features);
++
++static struct attribute *aether_attrs[] = {
++	&name_attr.attr,
++	&version_attr.attr,
++	&codename_attr.attr,
++	&device_attr.attr,
++	&api_attr.attr,
++	&build_attr.attr,
++	&features_attr.attr,
++	NULL,
++};
++
++static const struct attribute_group aether_group = {
++	.attrs = aether_attrs,
++};
++
++static int __init aether_info_init(void)
++{
++	int ret;
++
++	aether_kobj = kobject_create_and_add("aether", kernel_kobj);
++	if (!aether_kobj)
++		return -ENOMEM;
++
++	ret = sysfs_create_group(aether_kobj, &aether_group);
++	if (ret) {
++		kobject_put(aether_kobj);
++		aether_kobj = NULL;
++		return ret;
++	}
++
++	pr_info("aether: %s %s - %s\n", AETHER_NAME, AETHER_VERSION,
++		AETHER_CODENAME);
++	return 0;
++}
++late_initcall(aether_info_init);
++
++MODULE_DESCRIPTION("Aether Kernel identity interface");
++MODULE_LICENSE("GPL v2");
+-- 
+2.43.0
+

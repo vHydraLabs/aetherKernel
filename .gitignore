@@ -1,0 +1,12 @@
+# kernel build workspace (Samsung source checkout, out-of-tree objects)
+kernel/work/
+# Android
+app/AetherKernelManager/.gradle/
+app/AetherKernelManager/.kotlin/
+app/AetherKernelManager/build/
+app/AetherKernelManager/app/build/
+app/AetherKernelManager/local.properties
+app/AetherKernelManager/keystore.properties
+*.jks
+*.keystore
+.idea/
