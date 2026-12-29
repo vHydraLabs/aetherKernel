@@ -4,7 +4,10 @@
 
 * Phone: **SM-G780G** only. Check *Settings → About phone → Model*.
 * Firmware: latest Android 13 (One UI 5.1) for SM-G780G. The kernel source is
-  `G780GXXS7EWH8`; later Android 13 builds share the same kernel ABI.
+  `G780GXXS7EWH8` (bootloader rev. 7). Later Android 13 builds are expected
+  to work because the vendor drivers are built into this kernel, but that has
+  not been tested; check `ro.build.PDA` and keep the stock `boot.img` of your
+  build at hand.
 * Bootloader unlocked, custom recovery (TWRP) or Magisk + a kernel flasher app
   (e.g. one that runs AnyKernel3 zips). Unlocking wipes the phone and trips Knox
   permanently (Samsung Pay, Secure Folder stop working); that is Samsung's
@@ -39,6 +42,15 @@ From easiest to most robust:
    load it in the **AP** slot and flash. Re-patch with Magisk afterwards if you use it.
 4. **Full firmware** – flash the complete stock firmware with Odin (BL, AP, CP, CSC;
    use `HOME_CSC` to keep data).
+
+## Touch or wireless charging firmware
+
+This kernel does not contain the touch (STM/Zinitix) or wireless-charger
+(MFC) firmware images; Samsung does not publish them. The drivers then leave
+the firmware on the controllers as it is, so flashing Aether never updates or
+downgrades it. If touch stops working after flashing, roll back with option 1
+or 2 below. The stock kernel contains the images, and at boot it updates a
+controller whose firmware is older than its built-in image.
 
 ## If the phone does not boot
 

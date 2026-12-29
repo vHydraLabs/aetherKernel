@@ -45,7 +45,7 @@ the kernel itself lists as available.
 |---|---|
 | Source identified and inspected | Done ([details](docs/KERNEL.md)) |
 | Kernel patches, config, build and packaging scripts | Done |
-| Compiled kernel `Image` and flashable zip | **Not built yet in this environment** – run `kernel/build.sh` (see below) |
+| Compiled kernel `Image` and flashable zip | Built with `kernel/build.sh` – [`dist/`](dist) (`4.19.113-Aether-27.0`, checksums in `dist/SHA256SUMS`) |
 | App: Gradle project, unit tests (7/7 passing), release APK | Done |
 | On-device testing | **Not done** – no SM-G780G was available. Test on your own device with a backup ready ([docs/RECOVERY.md](docs/RECOVERY.md)). |
 

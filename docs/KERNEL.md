@@ -75,11 +75,44 @@ value against the official tarball.
 | 0001 | `misc: add Aether Kernel identity interface` | Feature (`/sys/kernel/aether`) |
 | 0002 | `scsi: drop stale headers that shadow the uapi definitions` | Source repair |
 | 0003 | `netfilter: restore files lost to case-insensitive copying` | Source repair |
+| 0004 | `input: booster: give is_ib_init_succeed() a prototype-style definition` | clang 14 build fix |
+| 0005 | `kbuild: keep size_append out of the environment of every recipe` | Build speed (output unchanged) |
+| 0006 | `firmware: embed only the device firmware present in the source` | Source repair (see below) |
+| 0007 | `lib/string.c: implement stpcpy` | clang 14 build fix (upstream 1e1b6d63d634) |
+| 0008 | `arm64: vmlinux.lds: keep .bss.rtic inside the kernel image` | Link fix (see below) |
+| 0009 | `msm: gsi: write __packed where genksyms can parse it` | Link fix, no code change (see below) |
+
+**0006, built-in firmware.** The defconfig asks to embed four blobs that are
+not in the published source: `mfc/mfc_fw_flash.bin` (wireless charger) and
+the touch firmware `tsp_zinitix/zt7650_r8.bin`, `zt7650m_r8.bin`,
+`tsp_stm/fts5cu56a_r8.bin`. The patch embeds what exists and leaves these out
+with a warning. The drivers handle a missing built-in image by skipping the
+update (`fts_fwu.c`, `zinitix_ts.c`), so the controllers keep the firmware
+they already have. Older blobs from the 2021 drop were deliberately **not**
+used: an Aether build must never reflash the touch or charger controllers.
+
+**0008, RTIC data.** Samsung's linker script puts `.bss.rtic` (it holds
+`selinux_state`) in a second `.bss` statement after `_end` and the debug
+sections. With binutils 2.42 that becomes a separate section at address
+`0x1000` and the link fails (`relocation truncated to fit … selinux_state`).
+Even where a linker accepted it, the data would sit past `_end`, outside the
+memory the kernel maps and reserves, and outside the range `head.S` zeroes.
+The patch puts it inside `.bss`, page aligned and in its own pages as before.
+
+**0009, GSI CRCs.** `genksyms` cannot parse `union __packed tag` and drops the
+CRC of `gsi_write_channel_scratch`; the undefined weak `__crc_` symbol then
+breaks the `-shared` vmlinux link. The patch moves `__packed` after the
+closing brace (same meaning) and drops it from references to already-defined
+types (ignored there). The `.text` of all 582 objects including these headers
+disassembles identically before and after.
 
 ## 3. Baseline
 
 `./build.sh --stock` builds Samsung's defconfig with only the required CFP
-change below, as a reference image to compare against the Aether build.
+change below and the repair/build patches 0002–0009 (not 0001), as a reference
+image to compare against the Aether build. Both build with the pinned
+toolchain; their configurations differ only in `aether.config`'s options and
+the LZ4 library that `CRYPTO_LZ4` selects.
 
 <a id="cfp"></a>
 ### The one required deviation: CFP (JOPP/ROPP)
@@ -89,7 +122,22 @@ compiler to `toolchain/llvm-arm-toolchain-ship/10.0/bin/clang` and pass
 `-mllvm -cfp-jopp` / `-mllvm -cfp-ropp`. These are passes of Samsung's private
 compiler, which is not in the published source. With any public compiler the
 flags are unavailable, so CFP cannot be built correctly and is turned off.
-Nothing else in Samsung's security stack is changed.
+`CONFIG_CFP` itself is turned off too: Kconfig says it must only be selected
+by JOPP/ROPP, but the defconfig sets it directly, and when set the Makefile
+switches `CC` to the private compiler and `link-vmlinux.sh` runs the (Python 2)
+CFP instrumenter. `build.sh` checks afterwards that the objects were compiled
+by the pinned `clang-14`. Nothing else in Samsung's security stack is changed.
+
+**`PROJECT_NAME=r8q` is required.** Samsung's build system sets it, and
+`techpack/audio/Makefile` uses it to choose the device's audio configuration.
+When it is empty the first test (`ifeq ($(PROJECT_NAME),$(filter …,x1q y2q z3q))`)
+is true, so the S20 (x1q, "picassoq") config is silently used, which lacks
+`CONFIG_SEC_AFE_REMOTE_MIC`. `build.sh` passes `PROJECT_NAME=r8q` and, after
+building, checks that the audio objects were compiled with `kona_r8.h`.
+
+Known non-reproducible input: `techpack/audio` embeds `BUILD_TIMESTAMP` from
+`date` at build time, so audio objects differ between rebuilds; everything
+else follows `SOURCE_DATE_EPOCH`.
 
 The other build-only adjustment: clang 13+ added `-Wunused-but-set-variable`,
 which Qualcomm's audio (`techpack/audio`) and Wi‑Fi (`qcacld-3.0`) code trips

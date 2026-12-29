@@ -15,7 +15,16 @@ First release.
 - Fixed (source repair): restored 13 netfilter files damaged when the source mirror
   was copied through a case-insensitive filesystem; removed two stray SCSI headers
   that broke the build.
-- Changed: Samsung CFP (JOPP/ROPP) disabled — requires Samsung's unpublished compiler.
+- Fixed (link): `.bss.rtic` (holds `selinux_state`) is now kept inside the kernel image
+  and zeroed with `.bss`; Samsung's script left it past `_end`.
+- Fixed (link): genksyms CRC for `gsi_write_channel_scratch` (attribute placement only,
+  identical code).
+- Fixed (build): `stpcpy` backport for clang 14, `is_ib_init_succeed(void)`, `PROJECT_NAME=r8q`
+  so the S20 FE audio configuration is used.
+- Firmware: the four device firmware blobs missing from Samsung's source (wireless charger
+  MFC, STM and Zinitix touch) are not embedded. The drivers then keep the firmware already
+  on the controllers; this kernel never reflashes them.
+- Changed: Samsung CFP (`CONFIG_CFP`, JOPP/ROPP) disabled — requires Samsung's unpublished compiler.
 - Unchanged by design: CPU/GPU frequency tables and voltages (no overclock), boot
   governor, thermal/LMh configuration, RKP/KDP/DEFEX/SELinux.
 - Packaging: AnyKernel3 zip with model + bootloader checks and mandatory boot backup;

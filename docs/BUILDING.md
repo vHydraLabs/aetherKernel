@@ -37,7 +37,10 @@ Build on a **case-sensitive** filesystem (see [KERNEL.md](KERNEL.md#1-source)).
    config is kona and not Exynos, and that thermal/RKP/SELinux options are intact.
 5. `make Image` with `KBUILD_BUILD_USER=aether`, `KBUILD_BUILD_HOST=rio-de-janeiro`,
    `KBUILD_BUILD_VERSION=1` and `KBUILD_BUILD_TIMESTAMP` from `SOURCE_DATE_EPOCH`
-   (the last commit of this repository), so rebuilds of the same commit give the same banner.
+   (the last commit that touched `kernel/`), so rebuilds of the same kernel inputs give the
+   same banner. It also passes `PROJECT_NAME=r8q`, which selects the S20 FE audio config.
+   After the build it checks that the audio objects used `kona_r8.h` and that the objects
+   were compiled by the pinned `clang-14`.
 6. Packages AnyKernel3 (pinned commit `41f04bd`) with `kernel/anykernel/anykernel.sh`
    and the `Image`, builds the restore zip, writes `SHA256SUMS`.
 
@@ -47,8 +50,11 @@ Outputs in `dist/`:
 * `Aether-Kernel-Restore-SM-G780G.zip` – puts the previous boot image back
 * `Image` – raw kernel, `aether-27.0-r8q.config` – the exact config, `SHA256SUMS`
 
-`./build.sh --stock` builds the baseline (Samsung config + CFP change only) into
-`dist/Image-stock-baseline`.
+`./build.sh --stock` builds the baseline into `dist/Image-stock-baseline`:
+Samsung's defconfig with only the CFP change, and patches 0002–0009 (source
+repairs and build fixes) but not 0001 or `aether.config`. Comparing the two
+configurations (`scripts/diffconfig`) shows exactly the fragment's options plus
+the LZ4 library it pulls in.
 
 Options: `WORK=/path` (workspace, default `kernel/work`), `JOBS=N`.
 

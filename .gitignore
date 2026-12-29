@@ -10,3 +10,5 @@ app/AetherKernelManager/keystore.properties
 *.jks
 *.keystore
 .idea/
+# local baseline build, not a release artifact
+dist/Image-stock-baseline

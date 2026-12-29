@@ -3,7 +3,8 @@
 #
 #   ./build.sh            fetch source, patch, configure, build, package
 #   ./build.sh --stock    baseline: Samsung defconfig + only the required
-#                         CFP toolchain change (no Aether changes)
+#                         CFP toolchain change and the source/build fixes
+#                         (patches 0002+), no Aether feature or config
 #
 # Environment overrides: WORK (default ./work), JOBS (default nproc).
 set -euo pipefail
@@ -56,13 +57,14 @@ git clean -qfdx
 # never be picked up implicitly.
 [ "$(git rev-parse HEAD)" = "$SRC_COMMIT" ] || die "source is not at the pinned commit"
 
-if [ "$MODE" = aether ]; then
-  log "Applying Aether patches"
-  for p in "$HERE"/patches/*.patch; do
-    git -c user.name=aether -c user.email=aether@localhost am -q --keep-cr "$p" \
-      || { git am --abort; die "patch failed: $p"; }
-  done
-fi
+# 0001 is the Aether feature; 0002+ repair the source and fix the build with
+# the public toolchain, so the stock baseline needs them too.
+log "Applying patches ($MODE)"
+for p in "$HERE"/patches/*.patch; do
+  [ "$MODE" = stock ] && case "$(basename "$p")" in 0001-*) continue ;; esac
+  git -c user.name=aether -c user.email=aether@localhost am -q --keep-cr "$p" \
+    || { git am --abort; die "patch failed: $p"; }
+done
 
 # The mirror stores every file as 0644 (execute bits were lost when the
 # tarball was re-uploaded). Kbuild runs many helpers directly, so restore
