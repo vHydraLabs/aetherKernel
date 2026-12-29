@@ -10,6 +10,18 @@ First release.
   and installs Aether Kernel Manager as a Magisk/KernelSU module, with a copy in
   `/sdcard/AetherKernel/`.
 - `./build.sh` at the repository root builds the app, the four kernels and the zip.
+- Installer fix: the zip set AnyKernel3's boot variables in lower case
+  (`block=boot`), which the pinned AnyKernel3 does not read, so every install
+  stopped with "Unable to determine partition" before touching the phone. They
+  are now `BLOCK`, `IS_SLOT_DEVICE`... It also ended with status 1 when no note
+  was printed. Both found by running the real `ak3-core.sh` against fake
+  partitions; earlier tests had replaced it.
+- New installer screen: a plain-ASCII panel (device, ROM, Android, kernel, GPU
+  OC) and a checklist (backup, kernel/DTB, dtbo, app), in English, driving
+  TWRP's progress bar. AnyKernel3's own banner and "Installing..." lines are
+  removed from the screen; its copyright stays in the scripts and `LICENSE`.
+- The installer stops before writing if the boot image has no DTB section,
+  instead of leaving the un1ca/los kernel with the old DTB.
 
 ### GPU overclock (opt-in)
 - `un1ca`/`los23`/`los24`: a 720 MHz Adreno 650 level at RPMh TURBO on 670 MHz

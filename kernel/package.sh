@@ -40,6 +40,13 @@ STAGE="$WORK/ak3-stage"; rm -rf "$STAGE"; mkdir -p "$STAGE"
 git -C "$AK3" archive "$AK3_COMMIT" | tar -x -C "$STAGE"
 rm -rf "$STAGE"/{.git*,README.md,modules,patch,ramdisk}
 cp "$HERE/anykernel/anykernel.sh" "$STAGE/anykernel.sh"
+# Drop AnyKernel3's on-screen banner; its copyright stays in the scripts and LICENSE.
+b="$STAGE/META-INF/com/google/android/update-binary"
+grep -q '^ui_print " " "AnyKernel3 by osm0sis @ xda-developers" " ";$' "$b" || die "AnyKernel3 banner line not found in $b"
+sed -i '/^ui_print " " "AnyKernel3 by osm0sis @ xda-developers" " ";$/d' "$b"
+# ...and its "Installing..." line, which would sit between the panel's rows.
+grep -q '^ui_print "Installing...";$' "$b" || die "AnyKernel3 'Installing...' line not found in $b"
+sed -i '/^ui_print "Installing...";$/d' "$b"
 
 mkdir -p "$STAGE/kernels"
 for t in "$@"; do
