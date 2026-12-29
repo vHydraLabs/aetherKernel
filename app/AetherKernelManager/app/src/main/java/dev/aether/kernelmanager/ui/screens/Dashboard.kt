@@ -128,8 +128,8 @@ private fun Hero(state: UiState) {
     val aether = s?.identity?.aether
     val shape = RoundedCornerShape(30.dp)
     val local = rememberHazeState()
-    Box(Modifier.fillMaxWidth().height(196.dp).clip(shape)) {
-        Image(painterResource(R.drawable.ic_launcher_background), null, contentScale = ContentScale.Crop,
+    Box(Modifier.fillMaxWidth().height(240.dp).clip(shape)) {
+        Image(painterResource(R.drawable.hero_rio), null, contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize().hazeSource(local))
         CompositionLocalProvider(LocalHaze provides local) { Column(
             Modifier.align(Alignment.BottomStart).padding(12.dp).fillMaxWidth()

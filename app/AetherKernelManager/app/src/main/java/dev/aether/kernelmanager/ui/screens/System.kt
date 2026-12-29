@@ -233,7 +233,7 @@ private fun Appearance(tint: Float, onTint: (Float) -> Unit) {
                 var v by remember(tint) { mutableStateOf(tint) }
                 val local = dev.chrisbanes.haze.rememberHazeState()
                 Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.aether.kernelmanager.R.drawable.ic_launcher_background), null,
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.aether.kernelmanager.R.drawable.hero_rio), null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.matchParentSize().hazeSource(local))
                     androidx.compose.runtime.CompositionLocalProvider(
