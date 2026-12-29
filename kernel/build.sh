@@ -239,8 +239,19 @@ if [ "$SHIP_DT" = 1 ]; then
   DTS="$OUT/arch/arm64/boot/dts/vendor/qcom"
   ls "$DTS"/*.dtb >/dev/null 2>&1 || die "no DTBs built"
   cat "$DTS"/*.dtb > "$OUT/dtb"
-  "${MK[@]}" dtbo.img >> "$OUT/build.log" 2>&1 \
-    || die "dtbo.img build failed, see $OUT/build.log"
+  if grep -q '^KBUILD_DTBO_IMG' "$SRC/arch/arm64/Makefile"; then
+    # UN1CA's tree has the dtbo.img rule (scripts/mkdtboimg.py, page size 4096).
+    "${MK[@]}" dtbo.img >> "$OUT/build.log" 2>&1 \
+      || die "dtbo.img build failed, see $OUT/build.log"
+  else
+    # LineageOS packs the overlays in its Android build instead; do the same
+    # with AOSP's mkdtboimg.py (kernel/tools, Apache-2.0) and the same options.
+    mapfile -t DTBOS < <(find "$OUT/arch/arm64/boot/dts" -name '*.dtbo' | LC_ALL=C sort)
+    [ "${#DTBOS[@]}" -gt 0 ] || die "no DT overlays built"
+    python3 -I "$HERE/tools/mkdtboimg.py" create "$OUT/arch/arm64/boot/dtbo.img" \
+      --page_size=4096 "${DTBOS[@]}" >> "$OUT/build.log" 2>&1 \
+      || die "dtbo.img packing failed, see $OUT/build.log"
+  fi
   [ -s "$OUT/arch/arm64/boot/dtbo.img" ] || die "no dtbo.img produced"
 fi
 
