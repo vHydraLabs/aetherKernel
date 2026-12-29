@@ -1,0 +1,440 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Tue, 29 Dec 2026 14:36:35 +0000
+Subject: [PATCH 2/2] msm: kgsl: add Aether's opt-in 720 MHz GPU level
+
+Adds one GPU power level above the fused bin's stock maximum for the
+speed bins whose stock maximum is 670 MHz (bins 1, 2 and 4). It votes
+the RPMh TURBO corner, one step above stock's NOM_L1; bus votes and ACD
+setting are those of the stock 670 MHz level. Bins 0 and 3 (587 and
+525 MHz parts) are unchanged.
+
+The level is opt-in: the bin node carries aether,oc-pwrlevels = <1>,
+and kgsl starts with max_pwrlevel at that index, i.e. at the stock
+maximum. Writing 0 to /sys/class/kgsl/kgsl-3d0/max_pwrlevel enables
+it; writing 1 caps the GPU at stock again. Thermal mitigation, LMh and
+GPU limits management are unchanged (thermal cooling states count from
+the bottom of the table and still map to the same frequencies;
+initial and throttle levels are shifted so they keep their stock
+frequencies).
+
+/sys/kernel/aether/features reports gpu_oc=1, gpu_oc_hz and cpu_oc=0:
+the CPU tables come from firmware-programmed cpufreq-hw LUTs and cannot
+be extended by the kernel.
+---
+ .../boot/dts/vendor/qcom/kona-v2-gpu.dtsi     | 138 ++++++++++++------
+ drivers/gpu/msm/adreno.c                      |  13 ++
+ drivers/gpu/msm/kgsl_pwrctrl.c                |   3 +-
+ drivers/gpu/msm/kgsl_pwrctrl.h                |   2 +
+ drivers/misc/aether_info.c                    |  13 +-
+ 5 files changed, 121 insertions(+), 48 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi b/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi
+index d9deb32a4..fe5b1ade2 100644
+--- a/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi
++++ b/arch/arm64/boot/dts/vendor/qcom/kona-v2-gpu.dtsi
+@@ -8,6 +8,12 @@
+ 	gpu_opp_table_v2: gpu-opp-table_v2 {
+ 		compatible = "operating-points-v2";
+ 
++		/* Aether 27.0: opt-in overclock step, one corner above stock max */
++		opp-720000000 {
++			opp-hz = /bits/ 64 <720000000>;
++			opp-microvolt = <RPMH_REGULATOR_LEVEL_TURBO>;
++		};
++
+ 		opp-670000000 {
+ 			opp-hz = /bits/ 64 <670000000>;
+ 			opp-microvolt = <RPMH_REGULATOR_LEVEL_NOM_L1>;
+@@ -164,12 +170,14 @@
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+ 			qcom,speed-bin = <1>;
+-			qcom,initial-pwrlevel = <6>;
+-			qcom,throttle-pwrlevel = <1>;
++			qcom,initial-pwrlevel = <7>;
++			qcom,throttle-pwrlevel = <2>;
++			/* Aether: level 0 is the overclock; kgsl starts capped at level 1 */
++			aether,oc-pwrlevels = <1>;
+ 
+ 			qcom,gpu-pwrlevel@0 {
+ 				reg = <0>;
+-				qcom,gpu-freq = <670000000>;
++				qcom,gpu-freq = <720000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -183,7 +191,7 @@
+ 
+ 			qcom,gpu-pwrlevel@1 {
+ 				reg = <1>;
+-				qcom,gpu-freq = <587000000>;
++				qcom,gpu-freq = <670000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -197,6 +205,20 @@
+ 
+ 			qcom,gpu-pwrlevel@2 {
+ 				reg = <2>;
++				qcom,gpu-freq = <587000000>;
++				qcom,bus-freq-ddr7 = <11>;
++				qcom,bus-min-ddr7 = <11>;
++				qcom,bus-max-ddr7 = <11>;
++
++				qcom,bus-freq-ddr8 = <11>;
++				qcom,bus-min-ddr8 = <11>;
++				qcom,bus-max-ddr8 = <11>;
++
++				qcom,acd-level = <0x802b5ffd>;
++			};
++
++			qcom,gpu-pwrlevel@3 {
++				reg = <3>;
+ 				qcom,gpu-freq = <525000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <9>;
+@@ -209,8 +231,8 @@
+ 				qcom,acd-level = <0x802b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@3 {
+-				reg = <3>;
++			qcom,gpu-pwrlevel@4 {
++				reg = <4>;
+ 				qcom,gpu-freq = <490000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -223,8 +245,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@4 {
+-				reg = <4>;
++			qcom,gpu-pwrlevel@5 {
++				reg = <5>;
+ 				qcom,gpu-freq = <441600000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -237,8 +259,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@5 {
+-				reg = <5>;
++			qcom,gpu-pwrlevel@6 {
++				reg = <6>;
+ 				qcom,gpu-freq = <400000000>;
+ 				qcom,bus-freq-ddr7 = <7>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -251,8 +273,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@6 {
+-				reg = <6>;
++			qcom,gpu-pwrlevel@7 {
++				reg = <7>;
+ 				qcom,gpu-freq = <305000000>;
+ 				qcom,bus-freq-ddr7 = <3>;
+ 				qcom,bus-min-ddr7 = <2>;
+@@ -265,8 +287,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@7 {
+-				reg = <7>;
++			qcom,gpu-pwrlevel@8 {
++				reg = <8>;
+ 				qcom,gpu-freq = <0>;
+ 				qcom,bus-freq = <0>;
+ 				qcom,bus-min = <0>;
+@@ -363,12 +385,14 @@
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+ 			qcom,speed-bin = <2>;
+-			qcom,initial-pwrlevel = <6>;
+-			qcom,throttle-pwrlevel = <1>;
++			qcom,initial-pwrlevel = <7>;
++			qcom,throttle-pwrlevel = <2>;
++			/* Aether: level 0 is the overclock; kgsl starts capped at level 1 */
++			aether,oc-pwrlevels = <1>;
+ 
+ 			qcom,gpu-pwrlevel@0 {
+ 				reg = <0>;
+-				qcom,gpu-freq = <670000000>;
++				qcom,gpu-freq = <720000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -382,7 +406,7 @@
+ 
+ 			qcom,gpu-pwrlevel@1 {
+ 				reg = <1>;
+-				qcom,gpu-freq = <587000000>;
++				qcom,gpu-freq = <670000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -396,6 +420,20 @@
+ 
+ 			qcom,gpu-pwrlevel@2 {
+ 				reg = <2>;
++				qcom,gpu-freq = <587000000>;
++				qcom,bus-freq-ddr7 = <11>;
++				qcom,bus-min-ddr7 = <11>;
++				qcom,bus-max-ddr7 = <11>;
++
++				qcom,bus-freq-ddr8 = <11>;
++				qcom,bus-min-ddr8 = <11>;
++				qcom,bus-max-ddr8 = <11>;
++
++				qcom,acd-level = <0x802b5ffd>;
++			};
++
++			qcom,gpu-pwrlevel@3 {
++				reg = <3>;
+ 				qcom,gpu-freq = <525000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <9>;
+@@ -408,8 +446,8 @@
+ 				qcom,acd-level = <0x802b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@3 {
+-				reg = <3>;
++			qcom,gpu-pwrlevel@4 {
++				reg = <4>;
+ 				qcom,gpu-freq = <490000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -422,8 +460,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 				};
+ 
+-			qcom,gpu-pwrlevel@4 {
+-				reg = <4>;
++			qcom,gpu-pwrlevel@5 {
++				reg = <5>;
+ 				qcom,gpu-freq = <441600000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -436,8 +474,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@5 {
+-				reg = <5>;
++			qcom,gpu-pwrlevel@6 {
++				reg = <6>;
+ 				qcom,gpu-freq = <400000000>;
+ 				qcom,bus-freq-ddr7 = <7>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -450,8 +488,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@6 {
+-				reg = <6>;
++			qcom,gpu-pwrlevel@7 {
++				reg = <7>;
+ 				qcom,gpu-freq = <305000000>;
+ 				qcom,bus-freq-ddr7 = <3>;
+ 				qcom,bus-min-ddr7 = <2>;
+@@ -464,8 +502,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@7 {
+-				reg = <7>;
++			qcom,gpu-pwrlevel@8 {
++				reg = <8>;
+ 				qcom,gpu-freq = <0>;
+ 				qcom,bus-freq = <0>;
+ 				qcom,bus-min = <0>;
+@@ -477,12 +515,14 @@
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+ 			qcom,speed-bin = <4>;
+-			qcom,initial-pwrlevel = <6>;
+-			qcom,throttle-pwrlevel = <1>;
++			qcom,initial-pwrlevel = <7>;
++			qcom,throttle-pwrlevel = <2>;
++			/* Aether: level 0 is the overclock; kgsl starts capped at level 1 */
++			aether,oc-pwrlevels = <1>;
+ 
+ 			qcom,gpu-pwrlevel@0 {
+ 				reg = <0>;
+-				qcom,gpu-freq = <670000000>;
++				qcom,gpu-freq = <720000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -496,7 +536,7 @@
+ 
+ 			qcom,gpu-pwrlevel@1 {
+ 				reg = <1>;
+-				qcom,gpu-freq = <587000000>;
++				qcom,gpu-freq = <670000000>;
+ 				qcom,bus-freq-ddr7 = <11>;
+ 				qcom,bus-min-ddr7 = <11>;
+ 				qcom,bus-max-ddr7 = <11>;
+@@ -510,6 +550,20 @@
+ 
+ 			qcom,gpu-pwrlevel@2 {
+ 				reg = <2>;
++				qcom,gpu-freq = <587000000>;
++				qcom,bus-freq-ddr7 = <11>;
++				qcom,bus-min-ddr7 = <11>;
++				qcom,bus-max-ddr7 = <11>;
++
++				qcom,bus-freq-ddr8 = <11>;
++				qcom,bus-min-ddr8 = <11>;
++				qcom,bus-max-ddr8 = <11>;
++
++				qcom,acd-level = <0x802b5ffd>;
++			};
++
++			qcom,gpu-pwrlevel@3 {
++				reg = <3>;
+ 				qcom,gpu-freq = <525000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <9>;
+@@ -522,8 +576,8 @@
+ 				qcom,acd-level = <0x802b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@3 {
+-				reg = <3>;
++			qcom,gpu-pwrlevel@4 {
++				reg = <4>;
+ 				qcom,gpu-freq = <490000000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -536,8 +590,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 				};
+ 
+-			qcom,gpu-pwrlevel@4 {
+-				reg = <4>;
++			qcom,gpu-pwrlevel@5 {
++				reg = <5>;
+ 				qcom,gpu-freq = <441600000>;
+ 				qcom,bus-freq-ddr7 = <9>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -550,8 +604,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@5 {
+-				reg = <5>;
++			qcom,gpu-pwrlevel@6 {
++				reg = <6>;
+ 				qcom,gpu-freq = <400000000>;
+ 				qcom,bus-freq-ddr7 = <7>;
+ 				qcom,bus-min-ddr7 = <6>;
+@@ -564,8 +618,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@6 {
+-				reg = <6>;
++			qcom,gpu-pwrlevel@7 {
++				reg = <7>;
+ 				qcom,gpu-freq = <305000000>;
+ 				qcom,bus-freq-ddr7 = <3>;
+ 				qcom,bus-min-ddr7 = <2>;
+@@ -578,8 +632,8 @@
+ 				qcom,acd-level = <0xa02b5ffd>;
+ 			};
+ 
+-			qcom,gpu-pwrlevel@7 {
+-				reg = <7>;
++			qcom,gpu-pwrlevel@8 {
++				reg = <8>;
+ 				qcom,gpu-freq = <0>;
+ 				qcom,bus-freq = <0>;
+ 				qcom,bus-min = <0>;
+diff --git a/drivers/gpu/msm/adreno.c b/drivers/gpu/msm/adreno.c
+index 6eed1c4f3..65f220a0c 100644
+--- a/drivers/gpu/msm/adreno.c
++++ b/drivers/gpu/msm/adreno.c
+@@ -1137,6 +1137,7 @@ static int adreno_of_get_legacy_pwrlevels(struct adreno_device *adreno_dev,
+ static int adreno_of_get_pwrlevels(struct adreno_device *adreno_dev,
+ 		struct device_node *parent)
+ {
++	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
+ 	struct device_node *node, *child;
+ 	unsigned int bin = 0;
+ 
+@@ -1158,6 +1159,18 @@ static int adreno_of_get_pwrlevels(struct adreno_device *adreno_dev,
+ 
+ 			adreno_of_get_initial_pwrlevel(adreno_dev, child);
+ 
++			/*
++			 * Aether: levels above the fused bin's stock maximum
++			 * are opt-in. kgsl starts capped below them; userspace
++			 * lifts the cap through the max_pwrlevel sysfs node.
++			 */
++			device->pwrctrl.aether_oc_levels = 0;
++			of_property_read_u32(child, "aether,oc-pwrlevels",
++					&device->pwrctrl.aether_oc_levels);
++			if (device->pwrctrl.aether_oc_levels + 2 >
++					device->pwrctrl.num_pwrlevels)
++				device->pwrctrl.aether_oc_levels = 0;
++
+ 			adreno_of_get_bimc_iface_clk(adreno_dev, child);
+ 
+ 			/*
+diff --git a/drivers/gpu/msm/kgsl_pwrctrl.c b/drivers/gpu/msm/kgsl_pwrctrl.c
+index ae9b9d5b6..3ad7c160a 100644
+--- a/drivers/gpu/msm/kgsl_pwrctrl.c
++++ b/drivers/gpu/msm/kgsl_pwrctrl.c
+@@ -2291,7 +2291,8 @@ int kgsl_pwrctrl_init(struct kgsl_device *device)
+ 
+ 	/* Initialize the user and thermal clock constraints */
+ 
+-	pwr->max_pwrlevel = 0;
++	/* Aether: start at the stock maximum, below any opt-in OC level */
++	pwr->max_pwrlevel = pwr->aether_oc_levels;
+ 	pwr->min_pwrlevel = pwr->num_pwrlevels - 2;
+ 	pwr->thermal_pwrlevel = 0;
+ 	pwr->thermal_pwrlevel_floor = pwr->min_pwrlevel;
+diff --git a/drivers/gpu/msm/kgsl_pwrctrl.h b/drivers/gpu/msm/kgsl_pwrctrl.h
+index 406486a8f..56c75f560 100644
+--- a/drivers/gpu/msm/kgsl_pwrctrl.h
++++ b/drivers/gpu/msm/kgsl_pwrctrl.h
+@@ -201,6 +201,8 @@ struct kgsl_pwrctrl {
+ 	unsigned int thermal_pwrlevel_floor;
+ 	unsigned int default_pwrlevel;
+ 	unsigned int wakeup_maxpwrlevel;
++	/* Aether: number of opt-in overclock levels at the top of the table */
++	unsigned int aether_oc_levels;
+ 	unsigned int max_pwrlevel;
+ 	unsigned int min_pwrlevel;
+ 	unsigned int num_pwrlevels;
+diff --git a/drivers/misc/aether_info.c b/drivers/misc/aether_info.c
+index 8b9848e34..a97982edd 100644
+--- a/drivers/misc/aether_info.c
++++ b/drivers/misc/aether_info.c
+@@ -100,12 +100,15 @@ static ssize_t features_show(struct kobject *k, struct kobj_attribute *a, char *
+ 	FEATURE(CONFIG_QTI_THERMAL_LIMITS_DCVS, "thermal_lmh_dcvs");
+ 	FEATURE(CONFIG_SEC_INPUT_BOOSTER, "sec_input_booster");
+ 	/*
+-	 * CPU and GPU frequency tables are the stock ones. On SM8250 the CPU
+-	 * table is read from firmware-programmed hardware (cpufreq-hw LUT) and
+-	 * the GPU table is chosen by the silicon speed-bin fuse, so the kernel
+-	 * cannot add validated frequencies: Aether does not overclock.
++	 * CPU: the table is read from firmware-programmed hardware (cpufreq-hw
++	 * LUT), so the kernel cannot add CPU frequencies. GPU: this build adds
++	 * one opt-in 720 MHz level (RPMh TURBO corner) for speed bins whose
++	 * stock maximum is 670 MHz. kgsl boots capped at the stock maximum;
++	 * the level is used only after userspace writes max_pwrlevel = 0.
++	 * Thermal, LMh and GPU limits management stay in force.
+ 	 */
+-	len += scnprintf(buf + len, PAGE_SIZE - len, "overclock=0\n");
++	len += scnprintf(buf + len, PAGE_SIZE - len,
++			 "overclock=1\ncpu_oc=0\ngpu_oc=1\ngpu_oc_hz=720000000\n");
+ 	return len;
+ }
+ 

@@ -8,5 +8,5 @@ ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
       clang-14 lld-14 llvm-14 clang-20 lld-20 llvm-20 binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
       make bc bison flex cpio kmod libssl-dev libelf-dev device-tree-compiler \
-      python3 python-is-python3 git zip ca-certificates file \
+      python3 python-is-python3 git zip xz-utils ca-certificates file \
     && rm -rf /var/lib/apt/lists/*

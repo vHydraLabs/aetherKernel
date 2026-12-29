@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # Aether Kernel 27.0 - Rio de Janeiro: reproducible builds for SM-G780G.
 #
-#   ./build.sh [TARGET] [--baseline]
+#   ./build.sh [TARGET...] [--baseline]
 #
-# TARGET is the ROM family the kernel is built for (see docs/ROMS.md):
+# With no TARGET every ROM family is built and packed into ONE flashable
+# zip that detects the installed ROM at install time (package.sh). TARGET
+# is a ROM family (see docs/ROMS.md):
 #   stock   Samsung One UI 5.1 / Android 13 firmware and ROMs built on it
-#           (Samsung source G780GXXS7EWH8, Linux 4.19.113)          [default]
+#           (Samsung source G780GXXS7EWH8, Linux 4.19.113)
 #   un1ca   UN1CA 3.x One UI 8 / Android 16 and ROMs that ship its kernel
 #           (UN1CA kernel_samsung_sm8250, Linux 4.19.325-cip136)
 #   los23   LineageOS 23.x (Android 16) and AOSP ROMs on its r8q trees
 #   los24   LineageOS 24.x (Android 17) and AOSP ROMs on its r8q trees
 #           (LineageOS android_kernel_samsung_sm8250, Linux 4.19.325-cip136)
-#   all     every target above, one after another
+#   all     every target above (the default)
 #
+# un1ca/los23/los24 carry Aether's opt-in 720 MHz GPU level (patches/cip/0002).
 # --baseline builds the target's upstream kernel with only the build fixes
-# (no Aether identity patch, no Aether config), for comparison.
+# (no Aether patches or config) into dist/Image-<target>-baseline.
+# ../build.sh at the repository root also builds the app first, so the zip
+# installs it too.
 #
 # Environment overrides: WORK (default ./work), JOBS (default nproc).
 set -euo pipefail
@@ -22,28 +27,32 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="${WORK:-$HERE/work}"
 JOBS="${JOBS:-$(nproc)}"
-TARGET=stock; MODE=aether
+TARGETS=(); MODE=aether
 for a in "$@"; do
   case "$a" in
-    stock|un1ca|los23|los24|all) TARGET="$a" ;;
+    stock|un1ca|los23|los24) TARGETS+=("$a") ;;
+    all) TARGETS+=(stock un1ca los23 los24) ;;
     --baseline|--stock) MODE=baseline ;;   # --stock: old name of --baseline
-    *) echo "usage: $0 [stock|un1ca|los23|los24|all] [--baseline]" >&2; exit 2 ;;
+    *) echo "usage: $0 [stock|un1ca|los23|los24|all]... [--baseline]" >&2; exit 2 ;;
   esac
 done
-if [ "$TARGET" = all ]; then
-  for t in stock un1ca los23 los24; do
-    bash "$HERE/build.sh" "$t" $([ "$MODE" = baseline ] && echo --baseline) \
+[ "${#TARGETS[@]}" -gt 0 ] || TARGETS=(stock un1ca los23 los24)
+if [ -z "${AETHER_BUILD_ONE:-}" ]; then
+  # Build each target in its own process, then pack them into one zip.
+  mapfile -t TARGETS < <(printf '%s\n' "${TARGETS[@]}" | awk '!seen[$0]++')
+  for t in "${TARGETS[@]}"; do
+    AETHER_BUILD_ONE=1 bash "$HERE/build.sh" "$t" $([ "$MODE" = baseline ] && echo --baseline) \
       || { echo "build.sh: target $t failed" >&2; exit 1; }
   done
-  exit 0
+  [ "$MODE" = baseline ] && exit 0
+  exec bash "$HERE/package.sh" "${TARGETS[@]}"
 fi
+TARGET="${TARGETS[0]}"
 
 log() { printf '\033[1;36m==>\033[0m [%s] %s\n' "$TARGET" "$*"; }
 die() { printf '\033[1;31merror:\033[0m [%s] %s\n' "$TARGET" "$*" >&2; exit 1; }
 
 # ---- Pinned inputs -------------------------------------------------------
-AK3_URL="https://github.com/osm0sis/AnyKernel3"
-AK3_COMMIT="41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"
 CIP_DEFCONFIGS="vendor/kona-perf_defconfig vendor/samsung/kona-sec-common.config vendor/samsung/r8q.config"
 # Options that must still be enabled after configuration, for every target.
 SAFETY="CONFIG_THERMAL=y CONFIG_CPU_THERMAL=y CONFIG_QTI_THERMAL_LIMITS_DCVS=y
@@ -95,10 +104,9 @@ else
 fi
 
 SRC="$WORK/src-$TARGET"; OUT="$WORK/out-$TARGET-$MODE"; DIST="$HERE/../dist"
-NAME="Aether-Kernel-27.0-RioDeJaneiro-SM-G780G-$TARGET"
 
 # ---- 1. Toolchain ----------------------------------------------------------
-tools=("$CLANG" make bc bison flex python3 zip git)
+tools=("$CLANG" make bc bison flex python3 zip xz git)
 [ "$TOOLCHAIN" = gnu ] && tools+=("${CROSS}as" "${CROSS}ld" dtc)
 [ "$TOOLCHAIN" = llvm ] && tools+=("$LLVM_BIN/ld.lld" "$LLVM_BIN/llvm-ar" "$LLVM_BIN/llvm-objcopy")
 for t in "${tools[@]}"; do
@@ -120,12 +128,15 @@ git -c advice.detachedHead=false checkout -q -f "$SRC_COMMIT"
 git clean -qfdx
 [ "$(git rev-parse HEAD)" = "$SRC_COMMIT" ] || die "source is not at the pinned commit"
 
-# 0001 is the Aether feature; the stock tree's 0002+ repair Samsung's
-# source and fix the build with the public toolchain, so its baseline
-# needs them too.
+# stock: 0001 is the Aether feature; 0002+ repair Samsung's source and fix
+# the build with the public toolchain, so its baseline needs them too.
+# cip: both patches are Aether features (identity, opt-in GPU level).
 log "Applying patches ($MODE)"
 for p in "$PATCHES"/*.patch; do
-  [ "$MODE" = baseline ] && case "$(basename "$p")" in 0001-*) continue ;; esac
+  if [ "$MODE" = baseline ]; then
+    [ "$TOOLCHAIN" = llvm ] && continue
+    case "$(basename "$p")" in 0001-*) continue ;; esac
+  fi
   git -c user.name=aether -c user.email=aether@localhost am -q --keep-cr "$p" \
     || { git am --abort; die "patch failed: $p"; }
 done
@@ -256,32 +267,18 @@ if [ "$SHIP_DT" = 1 ]; then
   [ -s "$OUT/arch/arm64/boot/dtbo.img" ] || die "no dtbo.img produced"
 fi
 
-# ---- 6. Package --------------------------------------------------------------
-mkdir -p "$DIST"
+# ---- 6. Stage for package.sh ------------------------------------------------
 if [ "$MODE" = baseline ]; then
+  mkdir -p "$DIST"
   cp "$IMG" "$DIST/Image-$TARGET-baseline"
   log "Baseline image: $DIST/Image-$TARGET-baseline"
   exit 0
 fi
-AK3="$WORK/AnyKernel3"
-[ -d "$AK3/.git" ] || git clone -q "$AK3_URL" "$AK3"
-git -C "$AK3" -c advice.detachedHead=false checkout -q -f "$AK3_COMMIT"
-git -C "$AK3" clean -qfdx
-STAGE="$WORK/ak3-stage-$TARGET"; rm -rf "$STAGE"; mkdir -p "$STAGE"
-git -C "$AK3" archive "$AK3_COMMIT" | tar -x -C "$STAGE"
-rm -rf "$STAGE"/{.git*,README.md,modules,patch,ramdisk}
-sed "s/@TARGET@/$TARGET/g" "$HERE/anykernel/anykernel.sh" > "$STAGE/anykernel.sh"
-cp "$IMG" "$STAGE/Image"
-if [ "$SHIP_DT" = 1 ]; then
-  cp "$OUT/dtb" "$STAGE/dtb"
-  cp "$OUT/arch/arm64/boot/dtbo.img" "$STAGE/dtbo.img"
-fi
-cp "$OUT/.config" "$DIST/$NAME.config"
-ZIP="$DIST/$NAME.zip"; rm -f "$ZIP"
-(cd "$STAGE" && find . -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} + \
-   && find . -type f | LC_ALL=C sort | zip -q -X -9 "$ZIP" -@)
-RZIP="$DIST/Aether-Kernel-Restore-SM-G780G.zip"; rm -f "$RZIP"
-(cd "$HERE/restore" && find . -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} + \
-   && find . -type f | LC_ALL=C sort | zip -q -X -9 "$RZIP" -@)
-(cd "$DIST" && rm -f SHA256SUMS && sha256sum -- Aether-Kernel-*.zip Aether-Kernel-*.config > SHA256SUMS)
-log "Flashable zip: $ZIP"
+KST="$WORK/kernels/$TARGET"; rm -rf "$KST"; mkdir -p "$KST"
+files=("$IMG")
+[ "$SHIP_DT" = 1 ] && files+=("$OUT/dtb" "$OUT/arch/arm64/boot/dtbo.img")
+for f in "${files[@]}"; do
+  xz -9e --check=crc32 -T1 -c "$f" > "$KST/$(basename "$f").xz"
+done
+cp "$OUT/.config" "$KST/config"
+log "Staged $TARGET in $KST"
