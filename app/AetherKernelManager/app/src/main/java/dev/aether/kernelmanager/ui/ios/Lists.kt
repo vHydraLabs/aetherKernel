@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -117,8 +118,9 @@ fun ListRow(
             Text(title, style = Ios.type.body, color = if (enabled) titleColor else c.tertiaryLabel)
             if (subtitle != null) Text(subtitle, style = Ios.type.footnote, color = c.secondaryLabel)
         }
+        // Like iOS value cells: the value hugs the trailing edge at its own width, the title takes the rest.
         if (value != null) Text(value, style = Ios.type.body, color = c.secondaryLabel, textAlign = TextAlign.End,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false))
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).widthIn(max = 220.dp))
         if (trailing != null) { Spacer(Modifier.width(10.dp)); trailing() }
         if (chevron) Icon(Icons.Rounded.ChevronRight, null, tint = c.tertiaryLabel, modifier = Modifier.padding(start = 4.dp).size(22.dp))
     }
