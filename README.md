@@ -84,7 +84,9 @@ the kernel itself lists as available.
 | App: Gradle project, unit tests (11/11 passing), release APK | Done |
 | On-device testing | **Not done** – no SM-G780G was available. Test on your own device with a backup ready ([docs/RECOVERY.md](docs/RECOVERY.md)). The 720 MHz GPU level in particular is untested on real silicon. |
 
-Quick start (one command builds the app, all four kernels and the zip):
+Quick start (one command builds the app, all four kernels and the zip; on a
+Mac use `./build-mac.sh`, which runs the kernel build in Docker, see
+[docs/BUILDING.md](docs/BUILDING.md#on-a-mac)):
 
 ```sh
 ./build.sh                       # needs the tools in docs/BUILDING.md, or:

@@ -15,6 +15,28 @@ arguments. That builds each kernel target and finally runs
 into one AnyKernel3 zip. The zip decides at install time which kernel to flash
 (ROM detection, see [ROMS.md](ROMS.md#how-the-installer-decides)).
 
+## On a Mac
+
+```sh
+./build-mac.sh              # app + the four kernels -> dist/Aether-Kernel-27.0-RioDeJaneiro-SM-G780G.zip
+./build-mac.sh un1ca        # only the kernels you name
+./build-mac.sh --no-app     # reuse dist/AetherKernelManager-27.0.apk
+./build-mac.sh --clean      # delete the kernel sources/objects kept in Docker
+```
+
+Needs Docker (Docker Desktop, OrbStack or colima) with at least 8 GB of RAM
+and about 45 GB of disk for it. Intel and Apple Silicon both work; on Apple
+Silicon the container runs as `linux/amd64` through emulation, so it is slower
+(`AETHER_PLATFORM=linux/arm64` tries native arm64, untested). Behind a proxy that re-signs HTTPS, pass its CA with `AETHER_DOCKER_ARGS` (see the script header). The app is
+built on the Mac itself when Android Studio (or a JDK 17+ and `ANDROID_HOME`)
+is installed; otherwise the APK already in `dist/` goes into the zip.
+
+The kernels are built in the Dockerfile's image, with the sources and objects
+in the Docker volume `aether-work`. That keeps them off the macOS disk, which is
+case-insensitive by default and cannot hold Samsung's source (files that differ
+only in case). Only the results are written to `dist/`. Runs with bash 3.2,
+the version macOS ships.
+
 ## Kernel
 
 There are four build targets, one per ROM family ([ROMS.md](ROMS.md)):
