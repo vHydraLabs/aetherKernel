@@ -153,8 +153,9 @@ private fun KernelTab(state: UiState, onLoadConfig: () -> Unit) {
         SectionCard(a?.name ?: "Kernel", icon = Icons.Outlined.DeveloperBoard) {
             InfoRow("Release", id?.release)
             InfoRow("Aether version", a?.let { "${it.version} (${it.codename})" } ?: "not detected")
+            a?.let { InfoRow("Built for", romFamilyLabel(it.base)) }
             InfoRow("Build", id?.procVersion?.let { v -> Regex("#\\S+ .*").find(v)?.value })
-            InfoRow("Compiler", id?.procVersion?.let { v -> Regex("\\(([^()]*(clang|gcc)[^()]*)\\)").find(v)?.groupValues?.get(1) })
+            InfoRow("Compiler", id?.procVersion?.let(::compilerOf))
             InfoRow("Builder", id?.procVersion?.let { v -> Regex("\\(([^()@ ]+@[^()]+)\\)").find(v)?.groupValues?.get(1) })
             InfoRow("Device model", android.os.Build.MODEL)
             id?.procVersion?.let {
@@ -193,3 +194,20 @@ private val KEY_CONFIGS = listOf(
     "CONFIG_ZRAM", "CONFIG_CRYPTO_LZ4", "CONFIG_THERMAL", "CONFIG_QTI_THERMAL_LIMITS_DCVS",
     "CONFIG_UH_RKP", "CONFIG_CFP_JOPP", "CONFIG_CFP_ROPP", "CONFIG_SECURITY_SELINUX",
 )
+
+/** Human-readable name of /sys/kernel/aether/base. */
+internal fun romFamilyLabel(base: String?): String = when (base) {
+    "samsung-stock" -> "Samsung One UI 5.1 (stock firmware)"
+    "un1ca" -> "UN1CA One UI 8 (Android 16)"
+    "lineage-23.2" -> "LineageOS 23.x / AOSP (Android 16)"
+    "lineage-24.0" -> "LineageOS 24.x / AOSP (Android 17)"
+    null -> "not reported by this kernel"
+    else -> base
+}
+
+/**
+ * The compiler part of /proc/version: "Linux version R (user@host) (COMPILER) #1 ...".
+ * COMPILER may itself contain parentheses, e.g. "Ubuntu clang version 20.1.2 (0ubuntu1~24.04.3), Ubuntu LLD 20.1.2".
+ */
+internal fun compilerOf(procVersion: String): String? =
+    Regex("@[^()\\s]+\\) \\((.*)\\) #").find(procVersion)?.groupValues?.get(1)

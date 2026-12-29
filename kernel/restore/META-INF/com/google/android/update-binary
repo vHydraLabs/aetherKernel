@@ -1,34 +1,50 @@
 #!/sbin/sh
-# Aether Kernel restore: flashes the most recent boot backup made by the
-# Aether installer (/sdcard/AetherKernel/backup/boot-*.img) back to the
-# boot partition. SM-G780G only.
+# Aether Kernel restore: writes the most recent backup made by the Aether
+# installer back. boot-<stamp>.img always; dtbo-<stamp>.img too when the
+# installer replaced dtbo in that same run (un1ca/los23/los24 zips).
+# SM-G780G only.
 
 OUTFD=/proc/self/fd/$2
 ui_print() { echo "ui_print $*" > "$OUTFD"; echo "ui_print" > "$OUTFD"; }
 abort() { ui_print "$*"; exit 1; }
 
-ui_print "Aether Kernel - restore previous boot image"
+ui_print "Aether Kernel - restore previous boot (and dtbo) image"
 
 model="$(getprop ro.boot.em.model)"
 [ -z "$model" ] && model="$(getprop ro.product.model)"
 [ "$model" = "SM-G780G" ] || abort "Model '$model' is not SM-G780G. Nothing was changed."
 
-block=/dev/block/by-name/boot
-[ -e "$block" ] || block=/dev/block/bootdevice/by-name/boot
-[ -e "$block" ] || abort "boot partition not found. Nothing was changed."
+part() {
+  for d in /dev/block/by-name /dev/block/bootdevice/by-name; do
+    [ -e "$d/$1" ] && { echo "$d/$1"; return 0; }
+  done
+  return 1
+}
 
 dir=/sdcard/AetherKernel/backup
 [ -d "$dir" ] || dir=/data/media/0/AetherKernel/backup
 latest="$(ls -1 "$dir"/boot-*.img 2>/dev/null | sort | tail -n 1)"
-[ -n "$latest" ] || abort "No backup found in $dir. Restore stock boot.img with Odin instead (see docs/RECOVERY.md)."
+[ -n "$latest" ] || abort "No backup found in $dir. Restore your ROM's boot.img (and dtbo.img) instead (see docs/RECOVERY.md)."
+stamp="${latest##*/boot-}"; stamp="${stamp%.img}"
 
-# The backup was a raw copy of this partition, so its size must match.
-psize="$(blockdev --getsize64 "$block" 2>/dev/null)"
-bsize="$(wc -c < "$latest")"
-[ -n "$psize" ] && [ "$psize" != "$bsize" ] && abort "Backup size $bsize != partition size $psize. Nothing was changed."
+# Check every image first, then write: a size mismatch changes nothing.
+plan=""
+for p in boot dtbo; do
+  img="$dir/$p-$stamp.img"
+  [ -f "$img" ] || continue
+  blk="$(part "$p")" || abort "$p partition not found. Nothing was changed."
+  # The backup was a raw copy of this partition, so its size must match.
+  psize="$(blockdev --getsize64 "$blk" 2>/dev/null)"
+  bsize="$(wc -c < "$img")"
+  [ -n "$psize" ] && [ "$psize" != "$bsize" ] && abort "$p backup size $bsize != partition size $psize. Nothing was changed."
+  plan="$plan $p"
+done
 
-ui_print "Restoring $latest"
-dd if="$latest" of="$block" bs=1048576 || abort "dd failed. Do not reboot; restore boot.img with Odin."
+for p in $plan; do
+  img="$dir/$p-$stamp.img"; blk="$(part "$p")"
+  ui_print "Restoring $img"
+  dd if="$img" of="$blk" bs=1048576 || abort "dd to $p failed. Do not reboot; restore your ROM's $p image from the ROM zip or with Odin."
+done
 sync
-ui_print "Done. The previous kernel is back in place."
+ui_print "Done. The previous kernel is back in place:$plan."
 exit 0

@@ -15,7 +15,7 @@ Independent Gradle project in `app/AetherKernelManager`.
 | Profiles | Balanced · Battery Saver · Performance · Gaming · Custom | Apply; save Custom; Apply at boot (opt-in); Restore stock |
 | System → Memory | RAM, swap, zram size/ratio/compressor, swappiness, I/O scheduler | Swappiness 0–200; I/O scheduler |
 | System → Thermal | Every thermal zone with its passive/hot/critical trip points | Read-only by design |
-| System → Kernel | `/proc/version`, compiler, builder, Aether features, searchable `/proc/config.gz` | – |
+| System → Kernel | `/proc/version`, compiler, builder, ROM family the kernel was built for (`/sys/kernel/aether/base`, API 2), Aether features, searchable `/proc/config.gz` | – |
 
 ## How it talks to the kernel
 

@@ -1,10 +1,24 @@
 # Changelog
 
-## 27.0 – Rio de Janeiro (2026-12-28)
+## 27.0 – Rio de Janeiro (2026-12-29)
 
 First release.
 
-### Kernel
+### ROM families
+- Four builds, one per ROM family, each from the kernel source that family ships
+  ([docs/ROMS.md](docs/ROMS.md)): `stock` (Samsung One UI 5.1, 4.19.113), `un1ca`
+  (UN1CA One UI 8 / Android 16), `los23` (LineageOS 23.x / Android 16) and `los24`
+  (LineageOS 24.x / Android 17), the last three on 4.19.325-cip136-st20 with LLVM 20.
+- The installer reads the installed ROM (`ro.unica.version`, One UI markers,
+  `ro.build.version.sdk`) and refuses a zip built for another family.
+- `un1ca`/`los23`/`los24` ship the DTB and DTBO built from the same source; the
+  installer backs up `dtbo` too and the restore zip puts it back.
+- `/sys/kernel/aether/api` is 2, with the new `base` node naming the ROM family; the
+  app shows it on the Kernel screen.
+- Not supported: Raito ROM (needs its own Rust-binder kernel and a 750 MHz GPU
+  level), One UI 6/7 ports, LineageOS ≤ 22.
+
+### Kernel (stock target; the identity, BFQ and packaging items apply to all targets)
 - Base: Samsung SM-G780G kernel source, firmware G780GXXS7EWH8
   (Linux 4.19.113, Android 13 / One UI 5.1), `vendor/r8q_eur_open_defconfig`.
 - New: `/sys/kernel/aether/` read-only identity and feature interface (`CONFIG_AETHER_INFO`).

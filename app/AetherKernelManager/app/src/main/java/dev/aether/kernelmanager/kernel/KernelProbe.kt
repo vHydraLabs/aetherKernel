@@ -64,7 +64,7 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
         l.zramDevice?.let { z -> listOf("comp_algorithm", "disksize", "mm_stat").forEach { paths += "/sys/block/$z/$it" } }
         paths += listOf(
             "/proc/meminfo", KernelSnapshot.SWAPPINESS_PATH, "/proc/version", BOOT_ID,
-            "$AETHER/name", "$AETHER/version", "$AETHER/codename", "$AETHER/api", "$AETHER/build", "$AETHER/features",
+            "$AETHER/name", "$AETHER/version", "$AETHER/codename", "$AETHER/api", "$AETHER/base", "$AETHER/build", "$AETHER/features",
         )
 
         val v = access.readMany(paths)
@@ -137,6 +137,7 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
                 name = v["$AETHER/name"].orEmpty(), version = ver,
                 codename = v["$AETHER/codename"].orEmpty(),
                 api = v["$AETHER/api"]?.toIntOrNull(),
+                base = v["$AETHER/base"]?.takeIf { it.isNotBlank() },
                 build = parseKeyValues(v["$AETHER/build"]),
                 features = parseKeyValues(v["$AETHER/features"]).mapValues { it.value == "1" },
             )

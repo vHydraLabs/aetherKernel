@@ -1,5 +1,8 @@
 # Kernel investigation (stages 1–5)
 
+Sections 1–5 describe the `stock` target. The UN1CA and LineageOS targets are
+covered in [section 7](#7-un1ca-and-lineageos-targets) and [ROMS.md](ROMS.md).
+
 ## 1. Source
 
 | | |
@@ -111,7 +114,7 @@ disassembles identically before and after.
 `./build.sh --stock` builds Samsung's defconfig with only the required CFP
 change below and the repair/build patches 0002–0009 (not 0001), as a reference
 image to compare against the Aether build. Both build with the pinned
-toolchain; their configurations differ only in `aether.config`'s options and
+toolchain; their configurations differ only in `stock.config`'s options and
 the LZ4 library that `CRYPTO_LZ4` selects.
 
 <a id="cfp"></a>
@@ -153,7 +156,9 @@ Added (all upstream or already in this tree, none changes default behaviour):
 * `CONFIG_IOSCHED_BFQ=y` — extra blk-mq scheduler choice. The default scheduler is unchanged.
 * `CONFIG_CRYPTO_LZ4=y` — extra zram compressor. The active one is still chosen by Android.
 * `/sys/kernel/aether/` (`drivers/misc/aether_info.c`, `CONFIG_AETHER_INFO`), all 0444:
-  `name`, `version`, `codename`, `device`, `api`, `build`, `features`.
+  `name`, `version`, `codename`, `device`, `api` (2), `base` (ROM family the
+  kernel was built for: `samsung-stock`, `un1ca`, `lineage-23.2`, `lineage-24.0`),
+  `build`, `features`.
 
 Deliberately **not** changed, and why:
 
@@ -208,3 +213,31 @@ compiled-in governors are ever offered.
 | Memory info | `/proc/meminfo`, `/sys/block/zram0/{comp_algorithm,disksize,mm_stat}` | read |
 | Thermal | `/sys/class/thermal/thermal_zone*/{type,temp,trip_point_*}` | read only |
 | Config | `/proc/config.gz` | read |
+
+## 7. UN1CA and LineageOS targets
+
+ROMs that run Android 16/17 on this phone do not use Samsung's 4.19.113 kernel.
+UN1CA and LineageOS both maintain a 4.19.325-cip136 kernel for SM8250 (CIP's
+long-term 4.19 branch plus Samsung's drivers), with Samsung's RKP/DEFEX/UH
+code removed and fixes their userspace depends on. Building Aether on Samsung's
+kernel for these ROMs would not boot or would lose those fixes, so each target
+is built from the source the ROM itself ships:
+
+| Target | Source | Commit | Notes |
+|---|---|---|---|
+| `un1ca` | `UN1CA/kernel_samsung_sm8250`, branch `sixteen` | `86f2504e4af5c878d327a225682ad988d78016e4` (tag `20261007-164834`, the kernel UN1CA 3.2.1 downloads) | `FAKE_UNAME_5_10` (uname reports 5.10.200 only to the BPF loader/netd as root), Samsung input booster and perf manager |
+| `los23` | `LineageOS/android_kernel_samsung_sm8250`, `lineage-23.2` | `50cffe6c51d966229ba80656e70210ce8c396655` | |
+| `los24` | same, `lineage-24.0` | `9ac73d6d2540da4708564b26e6e8a800136523e4` | 100 commits after 23.2: touchscreen proximity/FOD changes, r8q DTS (ZT7650 supply), `FUSE_BPF=y`, `CMA_SYSFS=y` |
+
+Common to all three, and kept as-is: defconfigs `vendor/kona-perf_defconfig` +
+`vendor/samsung/kona-sec-common.config` + `vendor/samsung/r8q.config`; ThinLTO;
+SELinux enforcing; thermal, LMh (`QTI_THERMAL_LIMITS_DCVS`) and TSENS on;
+`CPU_FREQ_STAT` and LZ4 already on; no `=m` options (all drivers built in);
+`dtbs` and `dtbo.img` built from the tree. The GPU table is the same speed-bin
+table as stock (670 MHz on bins 1/2, 587 MHz on bin 0); there is no 750 MHz
+level here either.
+
+Aether adds only patch `cip/0001` (the identity driver, the same code as the
+stock 0001) and `config/cip.config` (release suffix, `AETHER_INFO`,
+`AETHER_BASE`, BFQ). The ROMs' projects build with AOSP clang r547379
+(a clang 20 snapshot); Aether uses the public LLVM 20.1 release.

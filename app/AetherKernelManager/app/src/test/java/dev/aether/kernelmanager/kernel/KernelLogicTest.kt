@@ -62,6 +62,8 @@ class KernelLogicTest {
         f["${KernelProbe.AETHER}/version"] = "27.0"
         f["${KernelProbe.AETHER}/name"] = "Aether Kernel 27.0 – Rio de Janeiro"
         f["${KernelProbe.AETHER}/features"] = "iosched_bfq=1\noverclock=0"
+        f["${KernelProbe.AETHER}/api"] = "2"
+        f["${KernelProbe.AETHER}/base"] = "un1ca"
         val dirs = mapOf(
             c to listOf("policy0", "policy4", "policy7"),
             KernelProbe.KGSL to listOf("devfreq", "gpu_model"),
@@ -82,6 +84,8 @@ class KernelLogicTest {
         assertEquals(41.3, s.cpuTempC!!, 0.001)
         assertEquals(true, s.identity.aether!!.features["iosched_bfq"])
         assertEquals(false, s.identity.aether!!.features["overclock"])
+        assertEquals("un1ca", s.identity.aether!!.base)
+        assertEquals(2, s.identity.aether!!.api)
     }
 
     @Test fun validatorRejectsInventedFrequenciesAndForeignNodes() {
@@ -147,5 +151,16 @@ class KernelLogicTest {
         assertEquals(1171200L, Planner.atMost(big, 0.50))
         assertEquals(true, KernelController.isSupportedModel("SM-G780G"))
         assertEquals(false, KernelController.isSupportedModel("SM-G780F"))
+    }
+
+    @Test fun identityLabels() {
+        val llvm = "Linux version 4.19.325-cip136-st20-Aether-27.0 (aether@rio-de-janeiro) " +
+            "(Ubuntu clang version 20.1.2 (0ubuntu1~24.04.3), Ubuntu LLD 20.1.2) #1 SMP PREEMPT Tue Dec 29 00:00:00 UTC 2026"
+        assertEquals("Ubuntu clang version 20.1.2 (0ubuntu1~24.04.3), Ubuntu LLD 20.1.2",
+            dev.aether.kernelmanager.ui.screens.compilerOf(llvm))
+        val gnu = "Linux version 4.19.113-Aether-27.0 (aether@rio-de-janeiro) (Ubuntu clang version 14.0.6) #1 SMP PREEMPT Tue Dec 29 00:00:00 UTC 2026"
+        assertEquals("Ubuntu clang version 14.0.6", dev.aether.kernelmanager.ui.screens.compilerOf(gnu))
+        assertEquals("UN1CA One UI 8 (Android 16)", dev.aether.kernelmanager.ui.screens.romFamilyLabel("un1ca"))
+        assertEquals("not reported by this kernel", dev.aether.kernelmanager.ui.screens.romFamilyLabel(null))
     }
 }

@@ -76,6 +76,8 @@ data class AetherInfo(
     val version: String,
     val codename: String,
     val api: Int?,
+    /** ROM family the kernel was built for (API 2+), e.g. "un1ca"; null on API 1. */
+    val base: String?,
     val build: Map<String, String>,
     val features: Map<String, Boolean>,
 )

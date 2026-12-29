@@ -9,17 +9,17 @@ can detect the kernel and learn which optional features were compiled
 in. Every attribute is 0444 and reports build-time facts; nothing here
 changes kernel behaviour.
 ---
- drivers/misc/Kconfig       |  12 +++
+ drivers/misc/Kconfig       |  20 +++++
  drivers/misc/Makefile      |   1 +
- drivers/misc/aether_info.c | 151 +++++++++++++++++++++++++++++++++++++
- 3 files changed, 164 insertions(+)
+ drivers/misc/aether_info.c | 159 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 180 insertions(+)
  create mode 100644 drivers/misc/aether_info.c
 
 diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
-index 6c4b47326..293b9d1e9 100644
+index 6c4b47326..39657fd09 100644
 --- a/drivers/misc/Kconfig
 +++ b/drivers/misc/Kconfig
-@@ -647,6 +647,18 @@ source "drivers/misc/cxl/Kconfig"
+@@ -647,6 +647,26 @@ source "drivers/misc/cxl/Kconfig"
  source "drivers/misc/ocxl/Kconfig"
  source "drivers/misc/cardreader/Kconfig"
  source "drivers/misc/fpr_FingerprintCard/Kconfig"
@@ -35,6 +35,14 @@ index 6c4b47326..293b9d1e9 100644
 +	  the kernel. Changes no kernel behaviour.
 +
 +	  If unsure, say N.
++
++config AETHER_BASE
++	string "ROM family this Aether build targets"
++	depends on AETHER_INFO
++	default "unknown"
++	help
++	  Reported in /sys/kernel/aether/base, e.g. "samsung-stock", "un1ca"
++	  or "lineage-23.2". Set by the Aether build script.
  endmenu
  
  config OKL4_USER_VIPC
@@ -49,10 +57,10 @@ index 46bf5ee6c..195a32660 100644
 +obj-$(CONFIG_AETHER_INFO)	+= aether_info.o
 diff --git a/drivers/misc/aether_info.c b/drivers/misc/aether_info.c
 new file mode 100644
-index 000000000..32c57a94f
+index 000000000..8b9848e34
 --- /dev/null
 +++ b/drivers/misc/aether_info.c
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,159 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Aether Kernel identity and capability interface.
@@ -78,7 +86,7 @@ index 000000000..32c57a94f
 +#define AETHER_CODENAME	"Rio de Janeiro"
 +#define AETHER_DEVICE	"SM-G780G (r8q, SM8250/kona)"
 +/* Bumped whenever the set or meaning of attributes changes. */
-+#define AETHER_API	1
++#define AETHER_API	2
 +
 +static struct kobject *aether_kobj;
 +
@@ -106,6 +114,12 @@ index 000000000..32c57a94f
 +static ssize_t api_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 +{
 +	return scnprintf(buf, PAGE_SIZE, "%d\n", AETHER_API);
++}
++
++/* ROM family the build targets, e.g. "samsung-stock", "un1ca", "lineage-23.2". */
++static ssize_t base_show(struct kobject *k, struct kobj_attribute *a, char *buf)
++{
++	return scnprintf(buf, PAGE_SIZE, "%s\n", CONFIG_AETHER_BASE);
 +}
 +
 +static ssize_t build_show(struct kobject *k, struct kobj_attribute *a, char *buf)
@@ -163,6 +177,7 @@ index 000000000..32c57a94f
 +static struct kobj_attribute codename_attr = __ATTR_RO(codename);
 +static struct kobj_attribute device_attr = __ATTR_RO(device);
 +static struct kobj_attribute api_attr = __ATTR_RO(api);
++static struct kobj_attribute base_attr = __ATTR_RO(base);
 +static struct kobj_attribute build_attr = __ATTR_RO(build);
 +static struct kobj_attribute features_attr = __ATTR_RO(features);
 +
@@ -172,6 +187,7 @@ index 000000000..32c57a94f
 +	&codename_attr.attr,
 +	&device_attr.attr,
 +	&api_attr.attr,
++	&base_attr.attr,
 +	&build_attr.attr,
 +	&features_attr.attr,
 +	NULL,
