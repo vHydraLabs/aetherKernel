@@ -12,6 +12,9 @@ First release.
 - New: `CONFIG_CPU_FREQ_STAT` (per-cluster time in state).
 - New: BFQ I/O scheduler available (default unchanged).
 - New: LZ4 available for zram (default unchanged).
+- Fixed (source repair): restored 13 netfilter files damaged when the source mirror
+  was copied through a case-insensitive filesystem; removed two stray SCSI headers
+  that broke the build.
 - Changed: Samsung CFP (JOPP/ROPP) disabled — requires Samsung's unpublished compiler.
 - Unchanged by design: CPU/GPU frequency tables and voltages (no overclock), boot
   governor, thermal/LMh configuration, RKP/KDP/DEFEX/SELinux.

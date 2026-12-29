@@ -92,7 +92,10 @@ for t in "$(dirname "$(command -v "${CROSS}as")")/${CROSS}"*; do ln -s "$t" "$XB
 for t in as ld; do ln -s "$(command -v "${CROSS}$t")" "$XBIN/$t"; done
 MK=(make -C "$SRC" O="$OUT" -j"$JOBS" ARCH=arm64
     CC="$CLANG" CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE="$XBIN/$CROSS"
-    DTC_EXT="$(command -v dtc)")
+    DTC_EXT="$(command -v dtc)"
+    # clang >= 13 added -Wunused-but-set-variable; Qualcomm's audio and Wi-Fi
+    # code builds with -Werror and trips it. Diagnostic only, no codegen change.
+    KCFLAGS="-Wno-unused-but-set-variable -Wno-unused-but-set-parameter")
 
 # ---- 4. Configuration ------------------------------------------------------
 log "Configuring ($MODE) from $DEFCONFIG"

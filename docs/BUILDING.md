@@ -25,6 +25,8 @@ sudo apt install clang-14 lld-14 llvm-14 binutils-aarch64-linux-gnu gcc-aarch64-
 cd kernel && ./build.sh
 ```
 
+Build on a **case-sensitive** filesystem (see [KERNEL.md](KERNEL.md#1-source)).
+
 ### What `build.sh` does
 
 1. Checks the toolchain (exact clang version).

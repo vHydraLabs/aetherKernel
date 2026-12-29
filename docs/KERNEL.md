@@ -36,6 +36,19 @@ value against the official tarball.
 * `build_kernel.sh` builds `exynos9830-r8slte_defconfig` (an S20 Exynos
   config). It is a Samsung copy-paste error; it is not used, and `build.sh`
   fails if any `CONFIG_ARCH_EXYNOS*`/`CONFIG_SOC_EXYNOS*` ends up enabled.
+* The mirror was evidently copied through a **case-insensitive filesystem**:
+  of 12 kernel file pairs that differ only in case (`xt_MARK.h`/`xt_mark.h`,
+  `xt_TCPMSS.c`/`xt_tcpmss.c`, …) one file of each is missing, and `xt_MARK.h`
+  holds `xt_mark.h`'s contents. Patch 0003 restores them byte-for-byte from
+  Samsung's `G780GXXU1AUCB` drop (the surviving twins match that drop
+  exactly). Build on a case-sensitive filesystem (Linux ext4/btrfs, or the
+  Docker image), never on a default macOS/Windows volume.
+* It also has stray `include/scsi/scsi_ioctl.h` and `include/scsi/sg.h` that
+  shadow the uapi headers and break the build; their only user
+  (`drivers/scsi/scsi_srpmb.c`) is not in any Makefile. Patch 0002 removes
+  them, matching the 2021 layout.
+* Every file is stored without its execute bit; `build.sh` restores `+x` on
+  scripts (files starting with `#!`).
 * `toolchain/` holds Samsung's compiler binaries. They are not run: the build
   uses a public, pinned clang (Ubuntu 24.04 `clang-14` 14.0.6 + GNU binutils 2.42).
 
@@ -55,6 +68,14 @@ value against the official tarball.
 | Boot image | Uncompressed `Image`, no appended DTB (`BUILD_ARM64_APPENDED_DTB_IMAGE_NAMES=""`), no DT overlay build. DTB lives in `boot.img`, DTBO in the `dtbo` partition |
 | Security | Samsung UH/RKP, KDP, DEFEX, PROCA, DSMS, SELinux enforcing, CFP JOPP/ROPP |
 
+### Patches
+
+| # | Patch | Kind |
+|---|---|---|
+| 0001 | `misc: add Aether Kernel identity interface` | Feature (`/sys/kernel/aether`) |
+| 0002 | `scsi: drop stale headers that shadow the uapi definitions` | Source repair |
+| 0003 | `netfilter: restore files lost to case-insensitive copying` | Source repair |
+
 ## 3. Baseline
 
 `./build.sh --stock` builds Samsung's defconfig with only the required CFP
@@ -68,7 +89,12 @@ compiler to `toolchain/llvm-arm-toolchain-ship/10.0/bin/clang` and pass
 `-mllvm -cfp-jopp` / `-mllvm -cfp-ropp`. These are passes of Samsung's private
 compiler, which is not in the published source. With any public compiler the
 flags are unavailable, so CFP cannot be built correctly and is turned off.
-Nothing else in Samsung's security stack is changed. `build.sh` checks that
+Nothing else in Samsung's security stack is changed.
+
+The other build-only adjustment: clang 13+ added `-Wunused-but-set-variable`,
+which Qualcomm's audio (`techpack/audio`) and Wi‑Fi (`qcacld-3.0`) code trips
+under its own `-Werror`. `build.sh` passes `KCFLAGS=-Wno-unused-but-set-variable
+-Wno-unused-but-set-parameter`; this only silences a diagnostic. `build.sh` checks that
 RKP, SELinux and the thermal options are still enabled and aborts otherwise.
 
 ## 4. Optimisations: what was added and what was left alone

@@ -1,0 +1,29 @@
+From eb89f02ef933fc43d3660acc2d8ca43a0bd990fb Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Mon, 28 Dec 2026 23:58:11 +0000
+Subject: [PATCH] input: booster: give is_ib_init_succeed() a prototype-style
+ definition
+
+clang 14 rejects the old-style definition 'int is_ib_init_succeed()'
+under -Werror (-Wstrict-prototypes). Declare it '(void)'; no
+behavioural change.
+---
+ drivers/input/input_booster.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/input/input_booster.c b/drivers/input/input_booster.c
+index dfc2ccba8..13033c3b3 100644
+--- a/drivers/input/input_booster.c
++++ b/drivers/input/input_booster.c
+@@ -552,7 +552,7 @@ void init_sysfs_device(struct class* sysfs_class, struct t_ib_device_tree* ib_dt
+ 	}
+ }
+ 
+-int is_ib_init_succeed() {
++int is_ib_init_succeed(void) {
+ 	return (ib_trigger != NULL && ib_device_trees != NULL &&
+ 		ib_list != NULL && qos_list != NULL) ? 1 : 0;
+ }
+-- 
+2.43.0
+
