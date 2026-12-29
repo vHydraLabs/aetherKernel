@@ -289,9 +289,6 @@ fun Bar(fraction: Float, color: Color = Ios.colors.accent, modifier: Modifier = 
     }
 }
 
-@Composable
-fun Spacing(content: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-
 fun khz(f: Long?): String = when {
     f == null -> "—"
     f >= 1_000_000 -> String.format(Locale.US, "%.2f GHz", f / 1_000_000.0)

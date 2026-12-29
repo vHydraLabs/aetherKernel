@@ -60,9 +60,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
-    implementation(libs.compose.material3.window.size)
-    implementation(libs.compose.material3.adaptive.navigation.suite)
     implementation(libs.compose.material.icons.extended)
+    implementation(libs.haze)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }
