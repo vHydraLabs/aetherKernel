@@ -119,6 +119,66 @@ class KernelLogicTest {
         assertTrue(battery.last { it.path == s.cpu[2].maxPath }.value.toLong() < prime.last())
     }
 
+    /** A bin-1 chip on an Aether cip kernel: 720 MHz level present, capped at boot (max_pwrlevel 1). */
+    private fun ocFake(): FakeNodes {
+        val n = fake()
+        val dv = "${KernelProbe.KGSL}/devfreq"
+        n.files["$dv/available_frequencies"] = "720000000 670000000 587000000 525000000 490000000 441600000 400000000 305000000"
+        n.files["$dv/max_freq"] = "720000000"
+        n.files["${KernelProbe.KGSL}/max_pwrlevel"] = "1"
+        n.files["${KernelProbe.AETHER}/features"] = "iosched_bfq=1\noverclock=1\ncpu_oc=0\ngpu_oc=1\ngpu_oc_hz=720000000"
+        return n
+    }
+
+    @Test fun gpuOverclockIsDetectedOnlyWhenKernelAndBinHaveIt() {
+        val s = KernelProbe(ocFake(), "r").snapshot()
+        val g = s.gpu!!
+        assertEquals(720000000L, g.ocHz)
+        assertTrue(g.ocAvailable)
+        assertEquals(false, g.ocEnabled)
+        assertEquals(670000000L, g.stockFreqs.last())
+        assertEquals(true, s.identity.aether!!.features["gpu_oc"])
+        assertNull(s.identity.aether!!.features["gpu_oc_hz"]) // a number, not a flag
+        // Stock kernel / bin-0 chip: no OC level in the table, so no switch.
+        assertNull(KernelProbe(fake(), "r").snapshot().gpu!!.ocHz)
+        val noBin = ocFake().also { it.files["${KernelProbe.KGSL}/devfreq/available_frequencies"] = gpu.joinToString(" ") }
+        assertNull(KernelProbe(noBin, "r").snapshot().gpu!!.ocHz)
+    }
+
+    @Test fun gpuOverclockSwitchIsValidatedAndOrdered() {
+        val s = KernelProbe(ocFake(), "r").snapshot()
+        val g = s.gpu!!
+        assertNull(Validator.check(WriteRequest(g.maxPwrLevelPath, "0", ""), s))
+        assertNull(Validator.check(WriteRequest(g.maxPwrLevelPath, "1", ""), s))
+        assertNotNull(Validator.check(WriteRequest(g.maxPwrLevelPath, "2", ""), s))
+        assertNotNull(Validator.check(WriteRequest(g.maxPwrLevelPath, "0", ""), KernelProbe(fake(), "r").snapshot()))
+        val on = Planner.gpuOverclock(g, true)
+        assertEquals(g.maxPwrLevelPath to "0", on.first().let { it.path to it.value })
+        assertEquals("720000000", on.last { it.path == g.maxPath }.value)
+        on.forEach { assertNull(Validator.check(it, s)) }
+        val off = Planner.gpuOverclock(g, false)
+        assertEquals(g.maxPwrLevelPath to "1", off.last().let { it.path to it.value })
+        assertEquals("670000000", off.last { it.path == g.maxPath }.value)
+    }
+
+    @Test fun profilesSwitchGpuOverclockOffAndStayOnStockTable() {
+        val nodes = ocFake()
+        val probe = KernelProbe(nodes, "r")
+        val stock = Planner.currentValues(probe.snapshot())
+        Planner.gpuOverclock(probe.snapshot().gpu!!, true).forEach { nodes.write(it.path, it.value) }
+        val s = probe.snapshot()
+        assertTrue(s.gpu!!.ocEnabled)
+        for (profile in listOf(Profile.BATTERY, Profile.PERFORMANCE, Profile.GAMING)) {
+            val plan = Planner.plan(profile, s, stock, emptyMap())
+            val pl = plan.indexOfFirst { it.path == s.gpu!!.maxPwrLevelPath }
+            assertEquals("1", plan[pl].value)
+            assertTrue(pl < plan.indexOfFirst { it.path == s.gpu!!.maxPath })
+            assertTrue(plan.last { it.path == s.gpu!!.maxPath }.value.toLong() <= 670000000L)
+        }
+        Planner.plan(Profile.BALANCED, s, stock, emptyMap()).forEach { nodes.write(it.path, it.value) }
+        assertEquals("1", nodes.files["${KernelProbe.KGSL}/max_pwrlevel"])
+    }
+
     @Test fun limitOrderingAvoidsMinAboveMax() {
         val s = KernelProbe(fake(), "r").snapshot()
         val p = s.cpu[1]

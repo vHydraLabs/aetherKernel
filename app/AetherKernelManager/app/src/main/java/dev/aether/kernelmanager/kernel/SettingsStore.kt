@@ -38,6 +38,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_BOOT_GUARD, false)
         set(v) { prefs.edit().putBoolean(KEY_BOOT_GUARD, v).apply() }
 
+    /** Look of the app's glass bars: 0 = clear, 1 = tinted (like iOS 27's Liquid Glass slider). */
+    var glassTint: Float
+        get() = prefs.getFloat(KEY_GLASS, 0.4f)
+        set(v) { prefs.edit().putFloat(KEY_GLASS, v.coerceIn(0f, 1f)).apply() }
+
     private val appliedBootId: String? get() = prefs.getString(KEY_APPLIED_BOOT, null)
 
     fun markApplied(bootId: String?) { prefs.edit().putString(KEY_APPLIED_BOOT, bootId).commit() }
@@ -73,5 +78,6 @@ class SettingsStore(context: Context) {
         const val KEY_BOOT_PENDING = "boot_apply_pending"
         const val KEY_BOOT_GUARD = "boot_guard_tripped"
         const val KEY_APPLIED_BOOT = "applied_boot_id"
+        const val KEY_GLASS = "glass_tint"
     }
 }

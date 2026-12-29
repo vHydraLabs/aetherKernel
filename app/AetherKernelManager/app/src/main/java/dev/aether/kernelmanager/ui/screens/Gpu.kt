@@ -1,24 +1,34 @@
 package dev.aether.kernelmanager.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.ViewInAr
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.aether.kernelmanager.ui.components.ChoiceChips
-import dev.aether.kernelmanager.ui.components.FrequencyRange
-import dev.aether.kernelmanager.ui.components.InfoRow
-import dev.aether.kernelmanager.ui.components.Meter
-import dev.aether.kernelmanager.ui.components.Notice
-import dev.aether.kernelmanager.ui.components.SectionCard
-import dev.aether.kernelmanager.ui.components.WriteGate
-import dev.aether.kernelmanager.ui.components.celsius
-import dev.aether.kernelmanager.ui.components.hz
+import dev.aether.kernelmanager.kernel.GpuInfo
+import dev.aether.kernelmanager.ui.ios.BadgeInset
+import dev.aether.kernelmanager.ui.ios.Banner
+import dev.aether.kernelmanager.ui.ios.Bar
+import dev.aether.kernelmanager.ui.ios.GroupContent
+import dev.aether.kernelmanager.ui.ios.InsetGroup
+import dev.aether.kernelmanager.ui.ios.IosAlert
+import dev.aether.kernelmanager.ui.ios.IosSwitch
+import dev.aether.kernelmanager.ui.ios.ListRow
+import dev.aether.kernelmanager.ui.ios.Page
+import dev.aether.kernelmanager.ui.ios.PickerRow
+import dev.aether.kernelmanager.ui.ios.celsius
+import dev.aether.kernelmanager.ui.ios.hz
+import dev.aether.kernelmanager.ui.theme.Ios
 import dev.aether.kernelmanager.viewmodel.UiState
 
 private val GPU_GOV_HELP = mapOf(
@@ -30,35 +40,72 @@ private val GPU_GOV_HELP = mapOf(
 )
 
 @Composable
-fun GpuScreen(state: UiState, onGovernor: (String) -> Unit, onLimits: (Long, Long) -> Unit) {
+fun GpuScreen(state: UiState, scroll: ScrollState, onGovernor: (String) -> Unit, onLimits: (Long, Long) -> Unit, onOverclock: (Boolean) -> Unit) {
+    val c = Ios.colors
     val g = state.snapshot?.gpu
     val enabled = state.canWrite && !state.busy
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Page("Graphics", scroll, subtitle = g?.model ?: "Adreno 650") {
         WriteGate(state)
         if (g == null) {
-            Notice("The Adreno (kgsl) interface is not readable.")
-            return@Column
+            Banner("The Adreno (kgsl) interface is not readable.", Icons.Rounded.Info, c.gray)
+            return@Page
         }
-        SectionCard(g.model ?: "Adreno GPU", icon = Icons.Outlined.ViewInAr) {
-            InfoRow("Current", hz(g.curFreq))
-            g.busyPercent?.let { InfoRow("Load", "$it%"); Meter(it / 100f) }
-            InfoRow("Temperature", celsius(g.tempC))
-            InfoRow("Limits", "${hz(g.minFreq)} – ${hz(g.maxFreq)}")
-            InfoRow("Frequency table", g.availableFreqs.joinToString(" · ") { (it / 1_000_000).toString() }.ifEmpty { null }?.let { "$it MHz" })
-            g.thermalPwrLevel?.let { InfoRow("Thermal power level", if (it == 0) "0 (no thermal cap)" else "$it (capped by thermal)") }
+        InsetGroup("Now") {
+            item(BadgeInset) {
+                Column {
+                    ListRow("Clock", value = hz(g.curFreq), icon = Icons.Rounded.ViewInAr, iconColor = c.teal)
+                    g.busyPercent?.let { Box(Modifier.padding(start = BadgeInset, end = 16.dp, bottom = 12.dp)) { Bar(it / 100f, c.teal) } }
+                }
+            }
+            item { ListRow("Load", value = g.busyPercent?.let { "$it%" } ?: "—") }
+            item { ListRow("Temperature", value = celsius(g.tempC)) }
+            g.thermalPwrLevel?.let { item { ListRow("Thermal level", value = if (it == 0) "No thermal cap" else "Capped (level $it)") } }
+            item { ListRow("Table", subtitle = g.availableFreqs.joinToString(" · ") { (it / 1_000_000).toString() }.ifEmpty { null }?.let { "$it MHz" }) }
         }
+
+        if (g.ocAvailable) Overclock(g, enabled, onOverclock)
+
         if (g.devfreqDir == null) {
-            Notice("GPU devfreq controls are not exposed by this kernel.")
-            return@Column
+            Banner("GPU devfreq controls are not exposed by this kernel.", Icons.Rounded.Info, c.gray)
+            return@Page
         }
-        SectionCard("Governor", icon = Icons.Outlined.Videocam) {
-            ChoiceChips(g.availableGovernors, g.governor, enabled) { onGovernor(it) }
-            g.governor?.let { gv -> GPU_GOV_HELP[gv]?.let { Text(it, style = MaterialTheme.typography.bodySmall) } }
-            HorizontalDivider()
-            Text("Frequency limits", style = MaterialTheme.typography.titleSmall)
-            FrequencyRange(g.availableFreqs, g.minFreq, g.maxFreq, enabled, ::hz) { lo, hi -> onLimits(lo, hi) }
-            Text("The table is the one selected by this chip's speed-bin fuse. Aether does not add GPU frequencies.",
-                style = MaterialTheme.typography.bodySmall)
+        InsetGroup("Control", footer = g.governor?.let { GPU_GOV_HELP[it] }) {
+            item { PickerRow("Governor", g.availableGovernors, g.governor, enabled, onGovernor, describe = { GPU_GOV_HELP[it] }) }
+            item {
+                GroupContent {
+                    val table = if (g.ocEnabled) g.availableFreqs else g.stockFreqs
+                    FrequencyRange(table, g.minFreq, g.maxFreq, enabled, ::hz) { lo, hi -> onLimits(lo, hi) }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun Overclock(g: GpuInfo, enabled: Boolean, onOverclock: (Boolean) -> Unit) {
+    val c = Ios.colors
+    var confirm by remember { mutableStateOf(false) }
+    InsetGroup(
+        "Overclock",
+        footer = "Experimental. Adds one ${hz(g.ocHz)} step at the RPMh TURBO voltage level above this chip's " +
+            "${hz(g.stockFreqs.lastOrNull())} stock top. Thermal throttling and LMh stay in charge. It is off at every boot, " +
+            "and profiles switch it off. Not every chip is stable: if games crash or the screen glitches, turn it off.",
+    ) {
+        item(BadgeInset) {
+            ListRow(
+                "${hz(g.ocHz)} GPU level", subtitle = if (g.ocEnabled) "On" else "Off · stock clocks",
+                icon = Icons.Rounded.Bolt, iconColor = if (g.ocEnabled) c.pink else c.gray,
+                trailing = { IosSwitch(g.ocEnabled, { on -> if (on) confirm = true else onOverclock(false) }, enabled, onColor = c.pink) },
+            )
+        }
+    }
+    if (confirm) IosAlert(
+        title = "Enable GPU overclock?",
+        message = "The GPU may run at ${hz(g.ocHz)}, above Qualcomm's rating for this chip. Expect more heat and drain. " +
+            "It turns off by itself on reboot.",
+        confirm = "Enable",
+        onConfirm = { onOverclock(true) },
+        onDismiss = { confirm = false },
+        destructive = true,
+    )
 }

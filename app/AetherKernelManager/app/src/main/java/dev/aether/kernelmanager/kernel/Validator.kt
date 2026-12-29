@@ -22,6 +22,11 @@ object Validator {
             }
         }
         s.gpu?.let { g ->
+            if (req.path == g.maxPwrLevelPath) {
+                return if (!g.ocAvailable) "this kernel or chip has no GPU overclock level"
+                else if (req.value == "0" || req.value == "1") null
+                else "GPU overclock switch accepts only 0 (on) or 1 (off)"
+            }
             when (req.path) {
                 g.governorPath ->
                     return if (req.value in g.availableGovernors) null

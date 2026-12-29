@@ -50,7 +50,7 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
         // qcom-cpufreq-hw publishes the firmware limit on the first CPU of each policy.
         l.policies.forEach { (id, _) -> paths += "/sys/devices/system/cpu/cpu$id/dcvsh_freq_limit" }
 
-        l.kgslDir?.let { k -> listOf("gpu_model", "gpu_busy_percentage", "temp", "thermal_pwrlevel").forEach { paths += "$k/$it" } }
+        l.kgslDir?.let { k -> listOf("gpu_model", "gpu_busy_percentage", "temp", "thermal_pwrlevel", "max_pwrlevel").forEach { paths += "$k/$it" } }
         l.devfreqDir?.let { d ->
             listOf("available_frequencies", "available_governors", "governor", "min_freq", "max_freq", "cur_freq")
                 .forEach { paths += "$d/$it" }
@@ -87,12 +87,14 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
             )
         }
 
+        val aetherFeatures = parseKeyValues(v["$AETHER/features"])
         val gpu = l.kgslDir?.let { k ->
             val d = l.devfreqDir
+            val freqs = d?.let { parseLongs(v["$it/available_frequencies"]).sorted() }.orEmpty()
             GpuInfo(
                 kgslDir = k, devfreqDir = d,
                 model = v["$k/gpu_model"]?.ifBlank { null },
-                availableFreqs = d?.let { parseLongs(v["$it/available_frequencies"]).sorted() }.orEmpty(),
+                availableFreqs = freqs,
                 availableGovernors = d?.let { parseWords(v["$it/available_governors"]) }.orEmpty(),
                 governor = d?.let { v["$it/governor"]?.ifBlank { null } },
                 minFreq = d?.let { v["$it/min_freq"]?.toLongOrNull() },
@@ -102,6 +104,10 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
                 // kgsl "temp" is in millidegrees C on this kernel.
                 tempC = v["$k/temp"]?.toLongOrNull()?.let { if (it > 1000) it / 1000.0 else it.toDouble() },
                 thermalPwrLevel = v["$k/thermal_pwrlevel"]?.toIntOrNull(),
+                maxPwrLevel = v["$k/max_pwrlevel"]?.trim()?.toIntOrNull(),
+                // Only when the kernel says it added the level AND this chip's bin has it.
+                ocHz = aetherFeatures["gpu_oc_hz"]?.toLongOrNull()
+                    ?.takeIf { aetherFeatures["gpu_oc"] == "1" && it in freqs },
             )
         }
 
@@ -139,7 +145,7 @@ class KernelProbe(private val access: NodeAccess, private val kernelRelease: Str
                 api = v["$AETHER/api"]?.toIntOrNull(),
                 base = v["$AETHER/base"]?.takeIf { it.isNotBlank() },
                 build = parseKeyValues(v["$AETHER/build"]),
-                features = parseKeyValues(v["$AETHER/features"]).mapValues { it.value == "1" },
+                features = aetherFeatures.filterKeys { it != "gpu_oc_hz" }.mapValues { it.value == "1" },
             )
         }
 

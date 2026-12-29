@@ -38,10 +38,19 @@ data class GpuInfo(
     val busyPercent: Int?,
     val tempC: Double?,
     val thermalPwrLevel: Int?,
+    /** kgsl max_pwrlevel: 0 = top of the table allowed; Aether boots at 1 when an OC level exists. */
+    val maxPwrLevel: Int? = null,
+    /** Aether's opt-in overclock frequency, Hz, when this kernel and this chip's bin have it. */
+    val ocHz: Long? = null,
 ) {
     val governorPath get() = devfreqDir?.let { "$it/governor" }
     val minPath get() = devfreqDir?.let { "$it/min_freq" }
     val maxPath get() = devfreqDir?.let { "$it/max_freq" }
+    val maxPwrLevelPath get() = "$kgslDir/max_pwrlevel"
+    val ocAvailable get() = ocHz != null && maxPwrLevel != null
+    val ocEnabled get() = ocAvailable && maxPwrLevel == 0
+    /** The table this chip's speed bin defines, without Aether's OC level. */
+    val stockFreqs get() = availableFreqs.filter { it != ocHz }
 }
 
 data class BlockQueue(val device: String, val schedulers: List<String>, val active: String?) {

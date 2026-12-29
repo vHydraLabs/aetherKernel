@@ -52,6 +52,7 @@ data class UiState(
     val configLoading: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
+    val glassTint: Float = 0.4f,
 ) {
     val canWrite get() = root == RootState.GRANTED && deviceSupported
 }
@@ -62,7 +63,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val store = app.store
     private val io = Mutex()
 
-    private val _state = MutableStateFlow(UiState(deviceSupported = controller.deviceSupported))
+    private val _state = MutableStateFlow(UiState(deviceSupported = controller.deviceSupported, glassTint = store.glassTint))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var polling: Job? = null
@@ -101,6 +102,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setGlassTint(v: Float) { store.glassTint = v; _state.update { it.copy(glassTint = v) } }
+
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
     private fun launchWrite(block: () -> List<WriteOutcome>) = viewModelScope.launch {
@@ -131,6 +134,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val g = _state.value.snapshot?.gpu ?: return
         Validator.checkRange(min, max)?.let { msg -> _state.update { it.copy(message = msg) }; return }
         launchWrite { clearActive(); controller.apply(Planner.gpuLimits(g, min, max)) }
+    }
+
+    /** Aether's opt-in GPU level; resets to off at every boot (the kernel boots capped). */
+    fun setGpuOverclock(on: Boolean) {
+        val g = _state.value.snapshot?.gpu?.takeIf { it.ocAvailable } ?: return
+        launchWrite { clearActive(); controller.apply(Planner.gpuOverclock(g, on)) }
     }
 
     fun setIoScheduler(name: String) {

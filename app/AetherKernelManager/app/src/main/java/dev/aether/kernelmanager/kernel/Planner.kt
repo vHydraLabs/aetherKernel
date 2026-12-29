@@ -37,6 +37,24 @@ object Planner {
         ).distinctConsecutive()
     }
 
+    /**
+     * Aether's opt-in GPU level. On: lift kgsl's cap, then let devfreq reach the
+     * OC frequency. Off: cap kgsl at the stock top level and devfreq at stock max.
+     */
+    fun gpuOverclock(g: GpuInfo, on: Boolean): List<WriteRequest> {
+        val oc = g.ocHz ?: return emptyList()
+        val stockMax = g.stockFreqs.lastOrNull() ?: return emptyList()
+        val min = g.minFreq?.takeIf { it in g.availableFreqs } ?: g.availableFreqs.first()
+        return if (on) {
+            listOf(WriteRequest(g.maxPwrLevelPath, "0", "GPU overclock")) + gpuLimits(g, minOf(min, oc), oc)
+        } else {
+            gpuLimits(g, minOf(min, stockMax), stockMax) + WriteRequest(g.maxPwrLevelPath, "1", "GPU overclock off")
+        }
+    }
+
+    private fun ocOff(g: GpuInfo) =
+        if (g.ocEnabled) listOf(WriteRequest(g.maxPwrLevelPath, "1", "GPU overclock off")) else emptyList()
+
     /** Largest table entry not above [fraction] of the table maximum. */
     fun atMost(table: List<Long>, fraction: Double): Long? {
         if (table.isEmpty()) return null
@@ -68,6 +86,8 @@ object Planner {
             if (min != null && max != null && min <= max) out += cpuLimits(p, min, max)
         }
         s.gpu?.let { g ->
+            // Profiles and "restore" always mean stock GPU clocks: cap the OC level first.
+            out += ocOff(g)
             g.governorPath?.let { gp -> values[gp]?.let { out += WriteRequest(gp, it, "GPU governor") } }
             val min = g.minPath?.let { values[it] }?.toLongOrNull()
             val max = g.maxPath?.let { values[it] }?.toLongOrNull()
@@ -104,7 +124,8 @@ object Planner {
             out += cpuLimits(p, minOf(min, max), max)
         }
         s.gpu?.let { g ->
-            val t = g.availableFreqs.ifEmpty { return@let }
+            out += ocOff(g)
+            val t = g.stockFreqs.ifEmpty { return@let }
             g.governorPath?.let { gp -> defaults[gp]?.let { out += WriteRequest(gp, it, "GPU governor") } }
             val stockMax = g.maxPath?.let { defaults[it] }?.toLongOrNull() ?: t.last()
             val table = t.filter { it <= stockMax }.ifEmpty { t }

@@ -1,9 +1,24 @@
 # Building
 
+## Everything at once
+
+```sh
+./build.sh            # app (tests + release APK) → 4 kernels → one flashable zip
+./build.sh --no-app   # reuse dist/AetherKernelManager-27.0.apk
+./build.sh un1ca      # only some kernels; the zip then contains only those
+```
+
+The root [`build.sh`](../build.sh) builds the app into
+`dist/AetherKernelManager-27.0.apk`, then runs `kernel/build.sh` with the same
+arguments. That builds each kernel target and finally runs
+[`kernel/package.sh`](../kernel/package.sh), which puts every kernel and the APK
+into one AnyKernel3 zip. The zip decides at install time which kernel to flash
+(ROM detection, see [ROMS.md](ROMS.md#how-the-installer-decides)).
+
 ## Kernel
 
 There are four build targets, one per ROM family ([ROMS.md](ROMS.md)):
-`stock`, `un1ca`, `los23`, `los24`. `./build.sh all` builds all of them.
+`stock`, `un1ca`, `los23`, `los24`. `kernel/build.sh` (no argument, or `all`) builds all of them.
 
 ### Toolchain
 
@@ -12,7 +27,7 @@ There are four build targets, one per ROM family ([ROMS.md](ROMS.md)):
 | clang | 14.0.6 (Ubuntu 24.04 `clang-14`) | `stock`. `build.sh` refuses any other major.minor |
 | GNU binutils (aarch64) | 2.42 (`binutils-aarch64-linux-gnu`) | `stock`: assembler and linker, as Samsung's own build uses GNU ld |
 | LLVM | 20.1 (Ubuntu 24.04 `clang-20`, `lld-20`, `llvm-20`) | `un1ca`, `los23`, `los24` with `LLVM=1` (clang, ld.lld, llvm-ar …). UN1CA and LineageOS use AOSP clang r547379, a clang 20 snapshot; LLVM 20.1 is its closest public release |
-| dtc, make, bc, bison, flex, python3, git, zip | distro | Kernel build and packaging |
+| dtc, make, bc, bison, flex, python3, git, zip, xz | distro | Kernel build and packaging (kernels are stored xz-compressed in the zip) |
 
 The easiest reproducible route is the Dockerfile:
 
@@ -26,7 +41,7 @@ On an Ubuntu 24.04 host instead:
 ```sh
 sudo apt install clang-14 lld-14 llvm-14 clang-20 lld-20 llvm-20 \
   binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
-  make bc bison flex cpio libssl-dev libelf-dev device-tree-compiler python-is-python3 git zip
+  make bc bison flex cpio libssl-dev libelf-dev device-tree-compiler python-is-python3 git zip xz-utils
 cd kernel && ./build.sh un1ca        # or stock, los23, los24, all
 ```
 
@@ -38,7 +53,8 @@ Build on a **case-sensitive** filesystem (see [KERNEL.md](KERNEL.md#1-source)).
 2. Clones the target's source and checks out the pinned commit, then `git clean`.
 3. Applies the target's patches with `git am`: `kernel/patches/stock/` (identity
    interface + Samsung source repairs and build fixes) or `kernel/patches/cip/`
-   (identity interface only; UN1CA and LineageOS already carry those fixes).
+   (identity interface and the opt-in 720 MHz GPU level; UN1CA and LineageOS
+   already carry the source fixes).
 4. Configures with the tree's own defconfig(s), merges `kernel/config/stock.config`
    or `kernel/config/cip.config` plus `CONFIG_AETHER_BASE`, runs `olddefconfig`, then
    **verifies every line of the fragment landed**, that the config is kona/r8q and not
@@ -50,16 +66,23 @@ Build on a **case-sensitive** filesystem (see [KERNEL.md](KERNEL.md#1-source)).
    when the build runs. `stock` also passes `PROJECT_NAME=r8q` (S20 FE audio config).
    Afterwards it checks the audio objects used `kona_r8.h`, that the objects came from the
    pinned clang, and that the release string is exactly the expected one.
-6. Packages AnyKernel3 (pinned commit `41f04bd`) with `kernel/anykernel/anykernel.sh`
-   (target name filled in), the `Image`, and for the cip targets `dtb` + `dtbo.img`;
-   builds the restore zip and writes `SHA256SUMS`.
+6. Stages `Image` (and for the cip targets `dtb` + `dtbo.img`) as `.xz` files in
+   `$WORK/kernels/<target>/`.
+
+After the last target, `kernel/package.sh` builds the zip from AnyKernel3 (pinned
+commit `41f04bd`), `kernel/anykernel/anykernel.sh`, `kernels/<target>/*.xz` for
+every staged target and `app/AetherKernelManager.apk` (from `$APK`, default
+`dist/AetherKernelManager-27.0.apk`). The zip is deterministic (sorted, fixed
+timestamps) and must stay under 100 MB. Then it builds the restore zip and
+writes `SHA256SUMS`.
 
 Outputs in `dist/`:
 
-* `Aether-Kernel-27.0-RioDeJaneiro-SM-G780G-<target>.zip` – flashable kernel per ROM family
-* `Aether-Kernel-27.0-RioDeJaneiro-SM-G780G-<target>.config` – the exact config
+* `Aether-Kernel-27.0-RioDeJaneiro-SM-G780G.zip` – the universal flashable zip
+  (all four kernels + the app); a partial build is named `…-SM-G780G-<t1-t2>.zip`
+* `Aether-Kernel-27.0-<target>.config` – the exact config of each kernel
 * `Aether-Kernel-Restore-SM-G780G.zip` – puts the previous boot (and dtbo) image back
-* `SHA256SUMS`
+* `AetherKernelManager-27.0.apk`, `SHA256SUMS`
 
 `./build.sh <target> --baseline` builds the target's kernel without the Aether
 identity patch and fragment into `dist/Image-<target>-baseline`, for comparison
@@ -69,10 +92,11 @@ Options: `WORK=/path` (workspace, default `kernel/work`), `JOBS=N`.
 
 ### Device tree
 
-No device-tree changes. `stock` replaces only the kernel inside the existing
-`boot.img`; Samsung's DTB (in `boot.img`) and DTBO stay. The cip targets
-replace the DTB in `boot.img` and the `dtbo` partition with the ones built from
-the same, unmodified source, as UN1CA's and LineageOS's own builds do.
+`stock` replaces only the kernel inside the existing `boot.img`; Samsung's DTB
+(in `boot.img`) and DTBO stay. The cip targets replace the DTB in `boot.img` and
+the `dtbo` partition with the ones built from the same source, as UN1CA's and
+LineageOS's own builds do. Their only DT change is the opt-in GPU level in
+`kona-v2-gpu.dtsi` (patch `cip/0002`, see [KERNEL.md](KERNEL.md#5-frequencies-governors-and-overclocking)).
 
 ### Boot image integration (manual)
 
@@ -80,17 +104,17 @@ If you don't use the zip:
 
 ```sh
 magiskboot unpack boot.img          # the boot.img of your ROM (Magisk-patched is fine)
-unzip -p dist/Aether-…-<target>.zip Image > kernel     # replace the kernel
-unzip -p dist/Aether-…-<target>.zip dtb > dtb          # cip targets only
+unzip -p dist/Aether-…-SM-G780G.zip kernels/<target>/Image.xz | xz -d > kernel   # replace the kernel
+unzip -p dist/Aether-…-SM-G780G.zip kernels/<target>/dtb.xz | xz -d > dtb        # cip targets only
 magiskboot repack boot.img aether-boot.img
-# flash aether-boot.img to boot; cip targets: also flash dtbo.img from the zip to dtbo
+# flash aether-boot.img to boot; cip targets: also flash kernels/<target>/dtbo.img.xz (decompressed) to dtbo
 ```
 
 ## App
 
 Requirements: JDK 17+ (21 tested), Android SDK with `platforms;android-37.1`
 and `build-tools;37.0.0`. Gradle 9.9.4 is fetched by the wrapper; AGP 9.5.3,
-Kotlin 2.2.21, Compose BOM 2026.12.00 (Material 3 1.5.0).
+Kotlin 2.2.21, Compose BOM 2026.12.00, Haze 1.7.1 (backdrop blur).
 
 ```sh
 cd app/AetherKernelManager
