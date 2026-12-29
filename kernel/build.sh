@@ -90,7 +90,7 @@ export ARCH=arm64 SUBARCH=arm64
 XBIN="$WORK/cross-bin"; rm -rf "$XBIN"; mkdir -p "$XBIN"
 for t in "$(dirname "$(command -v "${CROSS}as")")/${CROSS}"*; do ln -s "$t" "$XBIN/"; done
 for t in as ld; do ln -s "$(command -v "${CROSS}$t")" "$XBIN/$t"; done
-MK=(make -C "$SRC" O="$OUT" -j"$JOBS" ARCH=arm64
+MK=(make LOCALVERSION= -C "$SRC" O="$OUT" -j"$JOBS" ARCH=arm64
     CC="$CLANG" CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE="$XBIN/$CROSS"
     # Samsung's build sets this; techpack/audio selects the device audio config
     # from it and silently falls back to the S20 (x1q) config when it is empty.
@@ -150,6 +150,9 @@ AUDIO_CMD="$(find "$OUT/techpack/audio" -name '.*.o.cmd' -print -quit)"
 grep -q "^cmd_init/main.o := $CLANG " "$OUT/init/.main.o.cmd" \
   || die "init/main.o was not compiled with $CLANG"
 REL="$(cat "$OUT/include/config/kernel.release")"
+# An unset LOCALVERSION makes setlocalversion append "+" on untagged trees;
+# MK passes it empty so the release is exactly the configured one.
+[ "$MODE" = stock ] || [ "$REL" = "4.19.113-Aether-27.0" ] || die "unexpected kernel release: $REL"
 log "Built $REL"
 
 # ---- 6. Package --------------------------------------------------------------
