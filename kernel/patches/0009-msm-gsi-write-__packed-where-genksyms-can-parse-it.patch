@@ -1,0 +1,692 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Tue, 29 Dec 2026 01:37:35 +0000
+Subject: [PATCH] msm: gsi: write __packed where genksyms can parse it
+
+genksyms cannot parse "struct __packed tag" or "union __packed tag". It
+reports a syntax error at every such line in msm_gsi.h and gsi.h, and its
+error recovery drops the CRC for gsi_write_channel_scratch(). The object
+then holds an undefined weak __crc_gsi_write_channel_scratch, which a
+-shared vmlinux link rejects (GNU ld 2.42: "dangerous relocation:
+unsupported relocation" on gsi.o; ld.lld: "R_AARCH64_ABS32 cannot be
+used against symbol __crc_gsi_write_channel_scratch").
+
+Put the attribute after the closing brace of each definition, where it
+means the same thing, and drop it from references to types already
+defined, where it is ignored. Layout is unchanged: the .text of all 582
+objects that include these headers disassembles identically before and
+after this change.
+---
+ drivers/platform/msm/gsi/gsi.c |  24 ++---
+ drivers/platform/msm/gsi/gsi.h |  24 ++---
+ include/linux/msm_gsi.h        | 158 ++++++++++++++++-----------------
+ 3 files changed, 103 insertions(+), 103 deletions(-)
+
+diff --git a/drivers/platform/msm/gsi/gsi.c b/drivers/platform/msm/gsi/gsi.c
+index 4c8fbb903..1f7c5c430 100644
+--- a/drivers/platform/msm/gsi/gsi.c
++++ b/drivers/platform/msm/gsi/gsi.c
+@@ -1787,7 +1787,7 @@ int gsi_alloc_evt_ring(struct gsi_evt_ring_props *props, unsigned long dev_hdl,
+ EXPORT_SYMBOL(gsi_alloc_evt_ring);
+ 
+ static void __gsi_write_evt_ring_scratch(unsigned long evt_ring_hdl,
+-		union __packed gsi_evt_scratch val)
++		union gsi_evt_scratch val)
+ {
+ 	gsi_writel(val.data.word1, gsi_ctx->base +
+ 		GSI_EE_n_EV_CH_k_SCRATCH_0_OFFS(evt_ring_hdl,
+@@ -1798,7 +1798,7 @@ static void __gsi_write_evt_ring_scratch(unsigned long evt_ring_hdl,
+ }
+ 
+ int gsi_write_evt_ring_scratch(unsigned long evt_ring_hdl,
+-		union __packed gsi_evt_scratch val)
++		union gsi_evt_scratch val)
+ {
+ 	struct gsi_evt_ctx *ctx;
+ 
+@@ -2549,7 +2549,7 @@ static int gsi_alloc_ap_channel(unsigned int chan_hdl)
+ }
+ 
+ static void __gsi_write_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch val)
++		union gsi_channel_scratch val)
+ {
+ 	gsi_writel(val.data.word1, gsi_ctx->base +
+ 		GSI_EE_n_GSI_CH_k_SCRATCH_0_OFFS(chan_hdl,
+@@ -2567,7 +2567,7 @@ static void __gsi_write_channel_scratch(unsigned long chan_hdl,
+ }
+ 
+ int gsi_write_channel_scratch3_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi_channel_scratch3_reg val)
++		union gsi_wdi_channel_scratch3_reg val)
+ {
+ 	struct gsi_chan_ctx *ctx;
+ 
+@@ -2598,7 +2598,7 @@ int gsi_write_channel_scratch3_reg(unsigned long chan_hdl,
+ EXPORT_SYMBOL(gsi_write_channel_scratch3_reg);
+ 
+ int gsi_write_channel_scratch2_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi2_channel_scratch2_reg val)
++		union gsi_wdi2_channel_scratch2_reg val)
+ {
+ 	struct gsi_chan_ctx *ctx;
+ 
+@@ -2630,7 +2630,7 @@ int gsi_write_channel_scratch2_reg(unsigned long chan_hdl,
+ EXPORT_SYMBOL(gsi_write_channel_scratch2_reg);
+ 
+ static void __gsi_read_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch * val)
++		union gsi_channel_scratch * val)
+ {
+ 	val->data.word1 = gsi_readl(gsi_ctx->base +
+ 		GSI_EE_n_GSI_CH_k_SCRATCH_0_OFFS(chan_hdl,
+@@ -2649,10 +2649,10 @@ static void __gsi_read_channel_scratch(unsigned long chan_hdl,
+ 			gsi_ctx->per.ee));
+ }
+ 
+-static union __packed gsi_channel_scratch __gsi_update_mhi_channel_scratch(
+-	unsigned long chan_hdl, struct __packed gsi_mhi_channel_scratch mscr)
++static union gsi_channel_scratch __gsi_update_mhi_channel_scratch(
++	unsigned long chan_hdl, struct gsi_mhi_channel_scratch mscr)
+ {
+-	union __packed gsi_channel_scratch scr;
++	union gsi_channel_scratch scr;
+ 
+ 	/* below sequence is not atomic. assumption is sequencer specific fields
+ 	 * will remain unchanged across this sequence
+@@ -2709,7 +2709,7 @@ static union __packed gsi_channel_scratch __gsi_update_mhi_channel_scratch(
+ }
+ 
+ int gsi_write_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch val)
++		union gsi_channel_scratch val)
+ {
+ 	struct gsi_chan_ctx *ctx;
+ 
+@@ -2742,7 +2742,7 @@ int gsi_write_channel_scratch(unsigned long chan_hdl,
+ EXPORT_SYMBOL(gsi_write_channel_scratch);
+ 
+ int gsi_read_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch *val)
++		union gsi_channel_scratch *val)
+ {
+ 	struct gsi_chan_ctx *ctx;
+ 
+@@ -2775,7 +2775,7 @@ int gsi_read_channel_scratch(unsigned long chan_hdl,
+ EXPORT_SYMBOL(gsi_read_channel_scratch);
+ 
+ int gsi_update_mhi_channel_scratch(unsigned long chan_hdl,
+-		struct __packed gsi_mhi_channel_scratch mscr)
++		struct gsi_mhi_channel_scratch mscr)
+ {
+ 	struct gsi_chan_ctx *ctx;
+ 
+diff --git a/drivers/platform/msm/gsi/gsi.h b/drivers/platform/msm/gsi/gsi.h
+index da435048a..e976824fe 100644
+--- a/drivers/platform/msm/gsi/gsi.h
++++ b/drivers/platform/msm/gsi/gsi.h
+@@ -147,7 +147,7 @@ struct gsi_chan_ctx {
+ 	struct completion compl;
+ 	bool allocated;
+ 	atomic_t poll_mode;
+-	union __packed gsi_channel_scratch scratch;
++	union gsi_channel_scratch scratch;
+ 	struct gsi_chan_stats stats;
+ 	bool enable_dp_stats;
+ 	bool print_dp_stats;
+@@ -166,12 +166,12 @@ struct gsi_evt_ctx {
+ 	struct completion compl;
+ 	struct gsi_chan_ctx *chan;
+ 	atomic_t chan_ref_cnt;
+-	union __packed gsi_evt_scratch scratch;
++	union gsi_evt_scratch scratch;
+ 	struct gsi_evt_stats stats;
+ };
+ 
+ struct gsi_ee_scratch {
+-	union __packed {
++	union {
+ 		struct {
+ 			uint32_t inter_ee_cmd_return_code:3;
+ 			uint32_t resvd1:2;
+@@ -182,7 +182,7 @@ struct gsi_ee_scratch {
+ 			uint32_t mhi_base_chan_idx:8;
+ 		} s;
+ 		uint32_t val;
+-	} word0;
++	} __packed word0;
+ 	uint32_t word1;
+ };
+ 
+@@ -248,7 +248,7 @@ enum gsi_re_type {
+ 	GSI_RE_COAL = 0x8,
+ };
+ 
+-struct __packed gsi_tre {
++struct gsi_tre {
+ 	uint64_t buffer_ptr;
+ 	uint16_t buf_len;
+ 	uint16_t resvd1;
+@@ -260,9 +260,9 @@ struct __packed gsi_tre {
+ 	uint16_t resvd3:5;
+ 	uint8_t re_type;
+ 	uint8_t resvd2;
+-};
++} __packed;
+ 
+-struct __packed gsi_gci_tre {
++struct gsi_gci_tre {
+ 	uint64_t buffer_ptr:41;
+ 	uint64_t resvd1:7;
+ 	uint64_t buf_len:16;
+@@ -270,11 +270,11 @@ struct __packed gsi_gci_tre {
+ 	uint64_t resvd2:8;
+ 	uint64_t re_type:8;
+ 	uint64_t resvd3:8;
+-};
++} __packed;
+ 
+ #define GSI_XFER_COMPL_TYPE_GCI 0x28
+ 
+-struct __packed gsi_xfer_compl_evt {
++struct gsi_xfer_compl_evt {
+ 	union {
+ 		uint64_t xfer_ptr;
+ 		struct {
+@@ -288,7 +288,7 @@ struct __packed gsi_xfer_compl_evt {
+ 	uint16_t resvd;
+ 	uint8_t type;
+ 	uint8_t chid;
+-};
++} __packed;
+ 
+ enum gsi_err_type {
+ 	GSI_ERR_TYPE_GLOB = 0x1,
+@@ -306,7 +306,7 @@ enum gsi_err_code {
+ 	GSI_HWO_1_ERR = 0x8
+ };
+ 
+-struct __packed gsi_log_err {
++struct gsi_log_err {
+ 	uint32_t arg3:4;
+ 	uint32_t arg2:4;
+ 	uint32_t arg1:4;
+@@ -315,7 +315,7 @@ struct __packed gsi_log_err {
+ 	uint32_t virt_idx:5;
+ 	uint32_t err_type:4;
+ 	uint32_t ee:4;
+-};
++} __packed;
+ 
+ enum gsi_ch_cmd_opcode {
+ 	GSI_CH_ALLOCATE = 0x0,
+diff --git a/include/linux/msm_gsi.h b/include/linux/msm_gsi.h
+index 177e1abdd..45f37d752 100644
+--- a/include/linux/msm_gsi.h
++++ b/include/linux/msm_gsi.h
+@@ -522,14 +522,14 @@ struct gsi_xfer_elem {
+  *                       The field is irrelevant starting GSI 2.5 where smart
+  *                       prefetch implemented by the H/W.
+  */
+-struct __packed gsi_gpi_channel_scratch {
++struct gsi_gpi_channel_scratch {
+ 	uint64_t dl_nlo_channel:1; /* Relevant starting GSI 2.5 */
+ 	uint64_t resvd1:63;
+ 	uint32_t resvd2:16;
+ 	uint32_t max_outstanding_tre:16; /* Not relevant starting GSI 2.5 */
+ 	uint32_t resvd3:16;
+ 	uint32_t outstanding_threshold:16; /* Not relevant starting GSI 2.5 */
+-};
++} __packed;
+ 
+ /**
+  * gsi_mhi_channel_scratch - MHI protocol SW config area of
+@@ -579,7 +579,7 @@ struct __packed gsi_gpi_channel_scratch {
+  *                       The field is irrelevant starting GSI 2.5 where smart
+  *                       prefetch implemented by the H/W.
+  */
+-struct __packed gsi_mhi_channel_scratch {
++struct gsi_mhi_channel_scratch {
+ 	uint64_t mhi_host_wp_addr;
+ 	uint32_t rsvd1:1;
+ 	uint32_t assert_bit40:1;
+@@ -591,7 +591,7 @@ struct __packed gsi_mhi_channel_scratch {
+ 	uint32_t max_outstanding_tre:16; /* Not relevant starting GSI 2.5 */
+ 	uint32_t resvd3:16;
+ 	uint32_t outstanding_threshold:16; /* Not relevant starting GSI 2.5 */
+-};
++} __packed;
+ 
+ /**
+  * gsi_xdci_channel_scratch - xDCI protocol SW config area of
+@@ -627,7 +627,7 @@ struct __packed gsi_mhi_channel_scratch {
+  *                       The field is irrelevant starting GSI 2.5 where smart
+  *                       prefetch implemented by the H/W.
+  */
+-struct __packed gsi_xdci_channel_scratch {
++struct gsi_xdci_channel_scratch {
+ 	uint32_t last_trb_addr:16;
+ 	uint32_t resvd1:4;
+ 	uint32_t xferrscidx:7;
+@@ -638,7 +638,7 @@ struct __packed gsi_xdci_channel_scratch {
+ 	uint32_t max_outstanding_tre:16; /* Not relevant starting GSI 2.5 */
+ 	uint32_t resvd3:16;
+ 	uint32_t outstanding_threshold:16; /* Not relevant starting GSI 2.5 */
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi_channel_scratch - WDI protocol SW config area of
+@@ -686,7 +686,7 @@ struct __packed gsi_xdci_channel_scratch {
+  *                          QMAP ID that is being written by MCS to the IPA
+  *                          metadata register.
+  */
+-struct __packed gsi_wdi_channel_scratch {
++struct gsi_wdi_channel_scratch {
+ 	uint32_t wifi_rx_ri_addr_low;
+ 	uint32_t wifi_rx_ri_addr_high;
+ 	uint32_t update_ri_moderation_threshold:5;
+@@ -703,7 +703,7 @@ struct __packed gsi_wdi_channel_scratch {
+ 	uint32_t stop_in_progress_stm:3;
+ 	uint32_t resv3:16;
+ 	uint32_t wdi_rx_qmap_id_internal:16;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi2_channel_scratch_lito - WDI protocol SW config area of
+@@ -753,7 +753,7 @@ struct __packed gsi_wdi_channel_scratch {
+  *                          QMAP ID that is being written by MCS to the IPA
+  *                          metadata register.
+  */
+-struct __packed gsi_wdi2_channel_scratch_new {
++struct gsi_wdi2_channel_scratch_new {
+ 	uint32_t wifi_rx_ri_addr_low;
+ 	uint32_t wifi_rx_ri_addr_high;
+ 	uint32_t update_ri_moderation_threshold:5;
+@@ -772,7 +772,7 @@ struct __packed gsi_wdi2_channel_scratch_new {
+ 	uint32_t stop_in_progress_stm:3;
+ 	uint32_t resv3:16;
+ 	uint32_t wdi_rx_qmap_id_internal:16;
+-};
++} __packed;
+ /**
+ * gsi_mhip_channel_scratch - MHI PRIME protocol SW config area of
+ * channel scratch
+@@ -781,11 +781,11 @@ struct __packed gsi_wdi2_channel_scratch_new {
+ * @host_channel: Set to 1 for MHIP channel running on host.
+ *
+ */
+-struct __packed gsi_mhip_channel_scratch {
++struct gsi_mhip_channel_scratch {
+ 	uint32_t assert_bit_40:1;
+ 	uint32_t host_channel:1;
+ 	uint32_t resvd1:30;
+-};
++} __packed;
+ 
+ /**
+  * gsi_11ad_rx_channel_scratch - 11AD protocol SW config area of
+@@ -798,14 +798,14 @@ struct __packed gsi_mhip_channel_scratch {
+  * @fixed_data_buffer_size: the fixed buffer size (> MTU).
+  * @resv1: reserved bits.
+  */
+-struct __packed gsi_11ad_rx_channel_scratch {
++struct gsi_11ad_rx_channel_scratch {
+ 	uint32_t status_ring_hwtail_address_lsb;
+ 	uint32_t status_ring_hwtail_address_msb;
+ 	uint32_t data_buffers_base_address_lsb;
+ 	uint32_t data_buffers_base_address_msb:8;
+ 	uint32_t fixed_data_buffer_size_pow_2:16;
+ 	uint32_t resv1:8;
+-};
++} __packed;
+ 
+ /**
+  * gsi_11ad_tx_channel_scratch - 11AD protocol SW config area of
+@@ -822,7 +822,7 @@ struct __packed gsi_11ad_rx_channel_scratch {
+  * @fixed_data_buffer_size_pow_2: the fixed buffer size power of 2 (> MTU).
+  * @resv2: reserved bits.
+  */
+-struct __packed gsi_11ad_tx_channel_scratch {
++struct gsi_11ad_tx_channel_scratch {
+ 	uint32_t status_ring_hwtail_address_lsb;
+ 	uint32_t status_ring_hwhead_address_lsb;
+ 	uint32_t status_ring_hwhead_hwtail_8_msb:8;
+@@ -831,7 +831,7 @@ struct __packed gsi_11ad_tx_channel_scratch {
+ 	uint32_t resv1:8;
+ 	uint32_t fixed_data_buffer_size_pow_2:16;
+ 	uint32_t resv2:8;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi3_channel_scratch - WDI protocol 3 SW config area of
+@@ -854,7 +854,7 @@ struct __packed gsi_11ad_tx_channel_scratch {
+  *                  WLAN host will pass this information to IPA.
+  * @resv: reserved bits.
+  */
+-struct __packed gsi_wdi3_channel_scratch {
++struct gsi_wdi3_channel_scratch {
+ 	uint32_t wifi_rp_address_low;
+ 	uint32_t wifi_rp_address_high;
+ 	uint32_t update_rp_moderation_threshold : 5;
+@@ -863,90 +863,90 @@ struct __packed gsi_wdi3_channel_scratch {
+ 	uint32_t endp_metadata_reg_offset : 16;
+ 	uint32_t rx_pkt_offset : 16;
+ 	uint32_t reserved2 : 16;
+-};
++} __packed;
+ 
+ /**
+  * gsi_channel_scratch - channel scratch SW config area
+  *
+  */
+-union __packed gsi_channel_scratch {
+-	struct __packed gsi_gpi_channel_scratch gpi;
+-	struct __packed gsi_mhi_channel_scratch mhi;
+-	struct __packed gsi_xdci_channel_scratch xdci;
+-	struct __packed gsi_wdi_channel_scratch wdi;
+-	struct __packed gsi_11ad_rx_channel_scratch rx_11ad;
+-	struct __packed gsi_11ad_tx_channel_scratch tx_11ad;
+-	struct __packed gsi_wdi3_channel_scratch wdi3;
+-	struct __packed gsi_mhip_channel_scratch mhip;
+-	struct __packed gsi_wdi2_channel_scratch_new wdi2_new;
+-	struct __packed {
++union gsi_channel_scratch {
++	struct gsi_gpi_channel_scratch gpi;
++	struct gsi_mhi_channel_scratch mhi;
++	struct gsi_xdci_channel_scratch xdci;
++	struct gsi_wdi_channel_scratch wdi;
++	struct gsi_11ad_rx_channel_scratch rx_11ad;
++	struct gsi_11ad_tx_channel_scratch tx_11ad;
++	struct gsi_wdi3_channel_scratch wdi3;
++	struct gsi_mhip_channel_scratch mhip;
++	struct gsi_wdi2_channel_scratch_new wdi2_new;
++	struct {
+ 		uint32_t word1;
+ 		uint32_t word2;
+ 		uint32_t word3;
+ 		uint32_t word4;
+-	} data;
+-};
++	} __packed data;
++} __packed;
+ 
+ /**
+  * gsi_wdi_channel_scratch3 - WDI protocol SW config area of
+  * channel scratch3
+  */
+ 
+-struct __packed gsi_wdi_channel_scratch3 {
++struct gsi_wdi_channel_scratch3 {
+ 	uint32_t endp_metadatareg_offset:16;
+ 	uint32_t qmap_id:16;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi_channel_scratch3_reg - channel scratch3 SW config area
+  *
+  */
+ 
+-union __packed gsi_wdi_channel_scratch3_reg {
+-	struct __packed gsi_wdi_channel_scratch3 wdi;
+-	struct __packed {
++union gsi_wdi_channel_scratch3_reg {
++	struct gsi_wdi_channel_scratch3 wdi;
++	struct {
+ 		uint32_t word1;
+-	} data;
+-};
++	} __packed data;
++} __packed;
+ 
+ /**
+  * gsi_wdi2_channel_scratch2 - WDI protocol SW config area of
+  * channel scratch2
+  */
+ 
+-struct __packed gsi_wdi2_channel_scratch2 {
++struct gsi_wdi2_channel_scratch2 {
+ 	uint32_t update_ri_moderation_threshold:5;
+ 	uint32_t qmap_id:8;
+ 	uint32_t resv1:3;
+ 	uint32_t endp_metadatareg_offset:16;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi_channel_scratch2_reg - channel scratch2 SW config area
+  *
+  */
+ 
+-union __packed gsi_wdi2_channel_scratch2_reg {
+-	struct __packed gsi_wdi2_channel_scratch2 wdi;
+-	struct __packed {
++union gsi_wdi2_channel_scratch2_reg {
++	struct gsi_wdi2_channel_scratch2 wdi;
++	struct {
+ 		uint32_t word1;
+-	} data;
+-};
++	} __packed data;
++} __packed;
+ 
+ /**
+  * gsi_mhi_evt_scratch - MHI protocol SW config area of
+  * event scratch
+  */
+-struct __packed gsi_mhi_evt_scratch {
++struct gsi_mhi_evt_scratch {
+ 	uint32_t resvd1;
+ 	uint32_t resvd2;
+-};
++} __packed;
+ 
+ /**
+ * gsi_mhip_evt_scratch - MHI PRIME protocol SW config area of
+ * event scratch
+ */
+-struct __packed gsi_mhip_evt_scratch {
++struct gsi_mhip_evt_scratch {
+ 	uint32_t rp_mod_threshold:8;
+ 	uint32_t rp_mod_timer:4;
+ 	uint32_t rp_mod_counter:8;
+@@ -955,7 +955,7 @@ struct __packed gsi_mhip_evt_scratch {
+ 	uint32_t resvd1:7;
+ 	uint32_t fixed_buffer_sz:16;
+ 	uint32_t resvd2:16;
+-};
++} __packed;
+ 
+ 
+ /**
+@@ -963,11 +963,11 @@ struct __packed gsi_mhip_evt_scratch {
+  * event scratch
+  *
+  */
+-struct __packed gsi_xdci_evt_scratch {
++struct gsi_xdci_evt_scratch {
+ 	uint32_t gevntcount_low_addr;
+ 	uint32_t gevntcount_hi_addr:8;
+ 	uint32_t resvd1:24;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi_evt_scratch - WDI protocol SW config area of
+@@ -975,7 +975,7 @@ struct __packed gsi_xdci_evt_scratch {
+  *
+  */
+ 
+-struct __packed gsi_wdi_evt_scratch {
++struct gsi_wdi_evt_scratch {
+ 	uint32_t update_ri_moderation_config:8;
+ 	uint32_t resvd1:8;
+ 	uint32_t update_ri_mod_timer_running:1;
+@@ -983,19 +983,19 @@ struct __packed gsi_wdi_evt_scratch {
+ 	uint32_t resvd2:1;
+ 	uint32_t last_update_ri:16;
+ 	uint32_t resvd3:16;
+-};
++} __packed;
+ 
+ /**
+  * gsi_11ad_evt_scratch - 11AD protocol SW config area of
+  * event scratch
+  *
+  */
+-struct __packed gsi_11ad_evt_scratch {
++struct gsi_11ad_evt_scratch {
+ 	uint32_t update_status_hwtail_mod_threshold : 8;
+ 	uint32_t resvd1:8;
+ 	uint32_t resvd2:16;
+ 	uint32_t resvd3;
+-};
++} __packed;
+ 
+ /**
+  * gsi_wdi3_evt_scratch - wdi3 protocol SW config area of
+@@ -1007,28 +1007,28 @@ struct __packed gsi_11ad_evt_scratch {
+  * @reserved1: reserve bit.
+  * @reserved2: reserve bit.
+  */
+-struct __packed gsi_wdi3_evt_scratch {
++struct gsi_wdi3_evt_scratch {
+ 	uint32_t update_rp_moderation_config : 8;
+ 	uint32_t reserved1 : 24;
+ 	uint32_t reserved2;
+-};
++} __packed;
+ 
+ /**
+  * gsi_evt_scratch - event scratch SW config area
+  *
+  */
+-union __packed gsi_evt_scratch {
+-	struct __packed gsi_mhi_evt_scratch mhi;
+-	struct __packed gsi_xdci_evt_scratch xdci;
+-	struct __packed gsi_wdi_evt_scratch wdi;
+-	struct __packed gsi_11ad_evt_scratch w11ad;
+-	struct __packed gsi_wdi3_evt_scratch wdi3;
+-	struct __packed gsi_mhip_evt_scratch mhip;
+-	struct __packed {
++union gsi_evt_scratch {
++	struct gsi_mhi_evt_scratch mhi;
++	struct gsi_xdci_evt_scratch xdci;
++	struct gsi_wdi_evt_scratch wdi;
++	struct gsi_11ad_evt_scratch w11ad;
++	struct gsi_wdi3_evt_scratch wdi3;
++	struct gsi_mhip_evt_scratch mhip;
++	struct {
+ 		uint32_t word1;
+ 		uint32_t word2;
+-	} data;
+-};
++	} __packed data;
++} __packed;
+ 
+ /**
+  * gsi_device_scratch - EE scratch config parameters
+@@ -1148,7 +1148,7 @@ int gsi_alloc_evt_ring(struct gsi_evt_ring_props *props, unsigned long dev_hdl,
+  * @Return gsi_status
+  */
+ int gsi_write_evt_ring_scratch(unsigned long evt_ring_hdl,
+-		union __packed gsi_evt_scratch val);
++		union gsi_evt_scratch val);
+ 
+ /**
+  * gsi_dealloc_evt_ring - Peripheral should call this function to
+@@ -1275,7 +1275,7 @@ int gsi_alloc_channel(struct gsi_chan_props *props, unsigned long dev_hdl,
+  * @Return gsi_status
+  */
+ int gsi_write_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch val);
++		union gsi_channel_scratch val);
+ 
+ /**
+  * gsi_write_channel_scratch3_reg - Peripheral should call this function to
+@@ -1288,7 +1288,7 @@ int gsi_write_channel_scratch(unsigned long chan_hdl,
+  * @Return gsi_status
+  */
+ int gsi_write_channel_scratch3_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi_channel_scratch3_reg val);
++		union gsi_wdi_channel_scratch3_reg val);
+ 
+ /**
+  * gsi_write_channel_scratch2_reg - Peripheral should call this function to
+@@ -1301,7 +1301,7 @@ int gsi_write_channel_scratch3_reg(unsigned long chan_hdl,
+  * @Return gsi_status
+  */
+ int gsi_write_channel_scratch2_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi2_channel_scratch2_reg val);
++		union gsi_wdi2_channel_scratch2_reg val);
+ 
+ /**
+  * gsi_read_channel_scratch - Peripheral should call this function to
+@@ -1314,7 +1314,7 @@ int gsi_write_channel_scratch2_reg(unsigned long chan_hdl,
+  * @Return gsi_status
+  */
+ int gsi_read_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch *val);
++		union gsi_channel_scratch *val);
+ 
+ /**
+  * gsi_pending_irq_type - Peripheral should call this function to
+@@ -1339,7 +1339,7 @@ int gsi_pending_irq_type(void);
+  * @Return gsi_status
+  */
+ int gsi_update_mhi_channel_scratch(unsigned long chan_hdl,
+-		struct __packed gsi_mhi_channel_scratch mscr);
++		struct gsi_mhi_channel_scratch mscr);
+ 
+ /**
+  * gsi_start_channel - Peripheral should call this function to
+@@ -1738,7 +1738,7 @@ static inline int gsi_alloc_evt_ring(struct gsi_evt_ring_props *props,
+ }
+ 
+ static inline int gsi_write_evt_ring_scratch(unsigned long evt_ring_hdl,
+-		union __packed gsi_evt_scratch val)
++		union gsi_evt_scratch val)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }
+@@ -1778,24 +1778,24 @@ static inline int gsi_alloc_channel(struct gsi_chan_props *props,
+ }
+ 
+ static inline int gsi_write_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch val)
++		union gsi_channel_scratch val)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }
+ static inline int gsi_write_channel_scratch3_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi_channel_scratch3_reg val)
++		union gsi_wdi_channel_scratch3_reg val)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }
+ 
+ static inline int gsi_write_channel_scratch2_reg(unsigned long chan_hdl,
+-		union __packed gsi_wdi2_channel_scratch2_reg val)
++		union gsi_wdi2_channel_scratch2_reg val)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }
+ 
+ static inline int gsi_read_channel_scratch(unsigned long chan_hdl,
+-		union __packed gsi_channel_scratch *val)
++		union gsi_channel_scratch *val)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }
+@@ -1806,7 +1806,7 @@ static inline int gsi_pending_irq_type(void)
+ }
+ 
+ static inline int gsi_update_mhi_channel_scratch(unsigned long chan_hdl,
+-		struct __packed gsi_mhi_channel_scratch mscr)
++		struct gsi_mhi_channel_scratch mscr)
+ {
+ 	return -GSI_STATUS_UNSUPPORTED_OP;
+ }

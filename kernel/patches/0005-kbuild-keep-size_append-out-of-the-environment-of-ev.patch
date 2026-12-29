@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Tue, 29 Dec 2026 00:46:51 +0000
+Subject: [PATCH] kbuild: keep size_append out of the environment of every
+ recipe
+
+techpack/audio/Makefile contains bare 'export' statements, which export
+every make variable to sub-makes and recipes. size_append is a
+recursively expanded variable built on $(shell ...), and cmd_bzip2,
+cmd_lzma, cmd_lzo, cmd_lz4 and cmd_xzkern call it. Once exported, make
+expands them for each recipe's environment, running file-size.sh over
+every prerequisite of every object (hundreds of headers per audio
+object), and the build slows to a few objects per minute.
+
+Mark them unexport: make never exports a variable explicitly
+unexported, even under a bare 'export'. The compression rules that use
+them are unaffected and the build output is unchanged.
+---
+ scripts/Makefile.lib | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/scripts/Makefile.lib b/scripts/Makefile.lib
+index 56739b61a..9304552ff 100644
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -327,6 +327,11 @@ cmd_cat = (cat $(filter-out FORCE,$^) > $@) || (rm -f $@; false)
+ 
+ # Bzip2 and LZMA do not include size in file... so we have to fake that;
+ # append the size as a 32-bit littleendian number as gzip does.
++# techpack/audio/Makefile uses a bare "export", which would export this
++# recursively expanded $(shell ...) helper (and the compression commands
++# that call it) to every recipe and run it over
++# each object's prerequisites. It is only meant for image compression rules.
++unexport size_append cmd_bzip2 cmd_lzma cmd_lzo cmd_lz4 cmd_xzkern
+ size_append = printf $(shell						\
+ dec_size=0;								\
+ for F in $1; do								\

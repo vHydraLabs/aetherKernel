@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Tue, 29 Dec 2026 01:01:01 +0000
+Subject: [PATCH] firmware: embed only the device firmware present in the
+ source
+
+r8q_eur_open_defconfig builds in touch controller (Zinitix ZT7650, STM
+FTS5CU56A) and wireless charger (MFC) images, but the G780GXXS7EWH8
+source does not contain them, so the build stops with 'No rule to make
+target firmware/...'. Copies exist in the 2021 G780GXXU1AUCB drop, but
+they are older than what current firmware has flashed into the chips,
+and the touch drivers reflash the controller from the built-in image
+on checksum failure or project-ID mismatch.
+
+Embed only the images that are actually in the tree and warn about the
+rest. Both touch drivers and the MFC driver handle a missing built-in
+image as 'not available' and skip the update, leaving the controller
+firmware that Samsung's own kernel installed untouched.
+---
+ firmware/Makefile | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/firmware/Makefile b/firmware/Makefile
+index 6108a5195..22cca2204 100644
+--- a/firmware/Makefile
++++ b/firmware/Makefile
+@@ -117,6 +117,17 @@ quiet_cmd_fwbin = MK_FW   $@
+ # One of these files will change, or come into existence, whenever
+ # the configuration changes between 32-bit and 64-bit. The .S files
+ # need to change when that happens.
++# Aether: the published source does not ship every device firmware blob
++# listed above (touch controller, wireless charger). Build in only those
++# that are present. The touch and MFC drivers treat a missing built-in
++# image as "no update available" and keep the firmware already on the chip,
++# so this kernel never reflashes those controllers.
++fw-missing := $(foreach f,$(fw-external-y),$(if $(wildcard $(srctree)/$(fwdir)/$(f) $(fwdir)/$(f)),,$(f)))
++ifneq ($(fw-missing),)
++$(warning built-in firmware not in source tree, not embedded: $(fw-missing))
++endif
++fw-external-y := $(filter-out $(fw-missing),$(fw-external-y))
++
+ wordsize_deps := $(wildcard include/config/64bit.h include/config/32bit.h \
+ 		include/config/ppc32.h include/config/ppc64.h \
+ 		include/config/superh32.h include/config/superh64.h \

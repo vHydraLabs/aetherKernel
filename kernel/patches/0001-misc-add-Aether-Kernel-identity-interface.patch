@@ -1,4 +1,4 @@
-From 77402a41adeb025749616b2f2ef708bdfb0f7f6f Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Aether Kernel <aether@localhost>
 Date: Mon, 28 Dec 2026 22:54:15 +0000
 Subject: [PATCH] misc: add Aether Kernel identity interface
@@ -204,6 +204,3 @@ index 000000000..32c57a94f
 +
 +MODULE_DESCRIPTION("Aether Kernel identity interface");
 +MODULE_LICENSE("GPL v2");
--- 
-2.43.0
-

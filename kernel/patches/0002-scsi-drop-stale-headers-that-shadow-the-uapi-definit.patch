@@ -1,4 +1,4 @@
-From 749e9e88a21b1c9bc7237f799900c7b7bea70e26 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Aether Kernel <aether@localhost>
 Date: Mon, 28 Dec 2026 23:36:59 +0000
 Subject: [PATCH] scsi: drop stale headers that shadow the uapi definitions
@@ -374,6 +374,3 @@ index f91bcca60..000000000
 -#define SG_DEF_UNDERRUN_FLAG 0
 -
 -#endif
--- 
-2.43.0
-

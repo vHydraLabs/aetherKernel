@@ -78,7 +78,7 @@ for p in sys.stdin.buffer.read().split(b"\0"):
 '
 
 # ---- 3. Reproducible build identity ------------------------------------------
-export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct 2>/dev/null || git log -1 --format=%ct)}"
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct -- . 2>/dev/null || git log -1 --format=%ct)}"
 export KBUILD_BUILD_TIMESTAMP="$(date -u -d "@$SOURCE_DATE_EPOCH" '+%a %b %e %H:%M:%S UTC %Y')"
 export KBUILD_BUILD_USER=aether
 export KBUILD_BUILD_HOST=rio-de-janeiro
@@ -92,6 +92,9 @@ for t in "$(dirname "$(command -v "${CROSS}as")")/${CROSS}"*; do ln -s "$t" "$XB
 for t in as ld; do ln -s "$(command -v "${CROSS}$t")" "$XBIN/$t"; done
 MK=(make -C "$SRC" O="$OUT" -j"$JOBS" ARCH=arm64
     CC="$CLANG" CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE="$XBIN/$CROSS"
+    # Samsung's build sets this; techpack/audio selects the device audio config
+    # from it and silently falls back to the S20 (x1q) config when it is empty.
+    PROJECT_NAME=r8q
     DTC_EXT="$(command -v dtc)"
     # clang >= 13 added -Wunused-but-set-variable; Qualcomm's audio and Wi-Fi
     # code builds with -Werror and trips it. Diagnostic only, no codegen change.
@@ -105,7 +108,7 @@ if [ "$MODE" = aether ]; then
   FRAG="$HERE/config/aether.config"
 else
   FRAG="$WORK/stock-toolchain.config"
-  grep -A0 -E '^# CONFIG_CFP_(JOPP|ROPP) is not set' "$HERE/config/aether.config" > "$FRAG"
+  grep -A0 -E '^# CONFIG_CFP(_JOPP|_ROPP)? is not set' "$HERE/config/aether.config" > "$FRAG"
 fi
 "$SRC/scripts/kconfig/merge_config.sh" -m -O "$OUT" "$OUT/.config" "$FRAG" >/dev/null
 "${MK[@]}" olddefconfig >/dev/null
@@ -138,6 +141,14 @@ if ! "${MK[@]}" Image > "$OUT/build.log" 2>&1; then
 fi
 IMG="$OUT/arch/arm64/boot/Image"
 [ -s "$IMG" ] || die "no Image produced"
+# The audio driver must have been built with the r8q (S20 FE) config.
+AUDIO_CMD="$(find "$OUT/techpack/audio" -name '.*.o.cmd' -print -quit)"
+[ -n "$AUDIO_CMD" ] && grep -q 'techpack/audio/config/kona_r8.h' "$AUDIO_CMD" \
+  || die "techpack/audio was not built with the r8q audio config (kona_r8.h)"
+# The objects must come from the pinned public clang, never Samsung's
+# bundled compiler (the Makefile selects that one when CONFIG_CFP is set).
+grep -q "^cmd_init/main.o := $CLANG " "$OUT/init/.main.o.cmd" \
+  || die "init/main.o was not compiled with $CLANG"
 REL="$(cat "$OUT/include/config/kernel.release")"
 log "Built $REL"
 

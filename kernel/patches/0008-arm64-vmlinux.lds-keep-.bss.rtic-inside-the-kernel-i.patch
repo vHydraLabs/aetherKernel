@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Aether Kernel <aether@localhost>
+Date: Tue, 29 Dec 2026 01:37:35 +0000
+Subject: [PATCH] arm64: vmlinux.lds: keep .bss.rtic inside the kernel image
+
+Samsung's linker script collects __rticdata (.bss.rtic, which holds
+selinux_state) in a second ".bss" output statement placed after _end and
+the debug sections. GNU ld 2.42 emits that as a separate section at
+address 0x1000, so every ADRP to selinux_state overflows:
+
+  relocation truncated to fit: R_AARCH64_ADR_PREL_PG_HI21 against
+  symbol `selinux_state' defined in .bss.rtic section
+
+Even where an older linker accepted it, data past _end is outside the
+range the kernel maps and reserves for its image, and outside
+__bss_start..__bss_stop, which head.S zeroes.
+
+Expand BSS_SECTION(0, 0, 0) in place and put the page-aligned RTIC
+region between BSS and __bss_stop. It stays page aligned and in its own
+pages, as RTIC_BSS requires.
+---
+ arch/arm64/kernel/vmlinux.lds.S | 20 +++++++++++++++-----
+ 1 file changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/kernel/vmlinux.lds.S b/arch/arm64/kernel/vmlinux.lds.S
+index 255186e69..539f25984 100644
+--- a/arch/arm64/kernel/vmlinux.lds.S
++++ b/arch/arm64/kernel/vmlinux.lds.S
+@@ -231,7 +231,21 @@ SECTIONS
+ 	__pecoff_data_rawsize = ABSOLUTE(. - __initdata_begin);
+ 	_edata = .;
+ 
+-	BSS_SECTION(0, 0, 0)
++	/*
++	 * BSS_SECTION(0, 0, 0) with the RTIC data (__rticdata, e.g.
++	 * selinux_state) inside it: below _end, so it is mapped and
++	 * reserved with the image, and between __bss_start and __bss_stop,
++	 * so head.S zeroes it. Samsung placed it in a second ".bss"
++	 * statement after the debug sections, which binutils 2.42 turns
++	 * into a separate section at address 0x1000.
++	 */
++	__bss_start = .;
++	SBSS(0)
++	BSS(0)
++	.bss.rtic : {
++		RTIC_BSS
++	}
++	__bss_stop = .;
+ 
+ 	. = ALIGN(PAGE_SIZE);
+ #ifndef CONFIG_UH_RKP
+@@ -257,10 +271,6 @@ SECTIONS
+ 	STABS_DEBUG
+ 
+ 	HEAD_SYMBOLS
+-
+-	.bss : {			/* bss segment		*/
+-         RTIC_BSS
+-	}
+ }
+ 
+ /*

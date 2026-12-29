@@ -1,4 +1,4 @@
-From eb89f02ef933fc43d3660acc2d8ca43a0bd990fb Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Aether Kernel <aether@localhost>
 Date: Mon, 28 Dec 2026 23:58:11 +0000
 Subject: [PATCH] input: booster: give is_ib_init_succeed() a prototype-style
@@ -24,6 +24,3 @@ index dfc2ccba8..13033c3b3 100644
  	return (ib_trigger != NULL && ib_device_trees != NULL &&
  		ib_list != NULL && qos_list != NULL) ? 1 : 0;
  }
--- 
-2.43.0
-
