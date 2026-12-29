@@ -32,7 +32,8 @@ for a in "$@"; do
 done
 if [ "$TARGET" = all ]; then
   for t in stock un1ca los23 los24; do
-    "$0" "$t" $([ "$MODE" = baseline ] && echo --baseline)
+    bash "$HERE/build.sh" "$t" $([ "$MODE" = baseline ] && echo --baseline) \
+      || { echo "build.sh: target $t failed" >&2; exit 1; }
   done
   exit 0
 fi
