@@ -1,6 +1,10 @@
 # Changelog
 
-## aetherOS 27 – Río de Janeiro (2026-12-30, not yet booted on a phone)
+## aetherOS 27 – Río de Janeiro (2026-12-30)
+
+Build 20261230-1600 boots on an SM-G780G (installed from TWRP after Format
+Data, coming from UN1CA). Features one by one are still being checked.
+
 
 - `aetheros/build.sh` turns the official LineageOS 24 nightly for r8q into
   aetherOS: names in every language, "aether" boot animation, Copacabana

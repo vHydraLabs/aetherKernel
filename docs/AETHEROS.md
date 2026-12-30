@@ -4,7 +4,8 @@ aetherOS is the official LineageOS 24 build for the Galaxy S20 FE (SM-G780G,
 `r8q`), unpacked, rebranded and repacked. Nothing is compiled from Android
 source: every change is a file, a system property, a resource overlay (RRO) or
 an app placed in the existing images. Status: built and checked image by
-image from lineage-24.0-20261226; **not yet booted on a phone**.
+image from lineage-24.0-20261226; build 20261230-1600 boots on an SM-G780G
+(TWRP, Format Data, coming from UN1CA).
 
 ## Building
 
@@ -214,7 +215,9 @@ rejects. It needs a build from LineageOS source with our own keys.
 
 ## Still open
 
-- Booting it on a phone.
+- Checked on the phone so far: it boots. Not yet checked there: About phone,
+  the kernel version, the glass shade, Aether Kernel Manager, an update through
+  the Updater.
 - Settings homepage entry and Quick Settings tile for Aether Kernel Manager.
 - Lineage Recovery keeps LineageOS' keys, so it asks before installing an
   aetherOS zip.
