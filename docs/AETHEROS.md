@@ -67,11 +67,38 @@ A clean aetherOS install has no `su`. Two options for the app:
 Vendor and its blobs, firmware, thermal and voltage limits, SELinux enforcing,
 the recovery. The installer keeps the bootloader check.
 
-## Still to confirm with the real zip
+## Confirmed on the real build (lineage-24.0-20261226-nightly-r8q-signed.zip)
 
-- Where each prop lives (`system/build.prop` vs `product/etc/build.prop`).
-- Free space in each ext4 image (`resize2fs` + new `dynamic_partitions_op_list`
-  sizes if they must grow; `super` has room).
+SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
+
+- Zip: `<part>.new.dat.br` + `.transfer.list` (+ empty `.patch.dat`) for system,
+  system_ext, product, odm, vendor; `dynamic_partitions_op_list`,
+  `unsparse_super_empty.img`, `boot.img`, `dtbo.img`, `recovery.img`,
+  `install/bin/backuptool.*`. No `vbmeta.img`. `updater-script` asserts `r8q` and
+  bootloader ≥ "E" (Android 13 firmware) and runs backuptool around the flash.
+- Partition sizes (op list): system 1 188 933 632, product 2 544 594 944,
+  system_ext 629 489 664, vendor 426 561 536, odm 1 867 776.
+- ext4 without `metadata_csum`/`shared_blocks`: editable with debugfs.
+  `system.img` is system-as-root (`/system/...` inside).
+- Free space: system ~91 MB, system_ext ~90 MB, **product ~1.87 GB**: all
+  aetherOS files go into product, no partition has to grow.
+- Props: `ro.lineage.version`, `ro.lineage.display.version`,
+  `ro.lineage.build.version`, `ro.lineagelegal.url` are in
+  `/product/etc/build.prop`. `ro.product.system.model` is already SM-G780G.
+- Overlay targets and their APKs: `lineageos.platform`
+  (`/system/framework/org.lineageos.platform-res.apk`, 258 "LineageOS" strings
+  across locales), `com.android.settings`, `org.lineageos.setupwizard`
+  (`LineageSetupWizard`), `org.lineageos.updater` (all in `/system_ext/priv-app`).
+  The build already ships 25 static RROs in `/product/overlay`.
+- Boot animation: `/product/media/bootanimation.zip` and `bootanimation-dark.zip`.
+- Overlay strings are generated from these compiled APKs (`aapt2 dump
+  resources`), not from source, so they match the strings the phone shows.
+
+`aetheros/tools/sdat2img.py` rebuilds each image from its transfer list
+(checked: block counts match and a second run gives an identical image).
+
+## Still open
+
 - Zip signature: TWRP does not check it; Lineage Recovery shows "signature
   verification failed" and offers to install anyway. Own release keys and a
   matching `otacerts.zip` come with OTA support.
