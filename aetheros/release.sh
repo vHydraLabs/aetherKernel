@@ -77,10 +77,11 @@ python3 -I - "$FEED" "$J" <<'PY'
 import json, sys
 feed, entry = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
 name = entry["files"][0]["filename"]
-feed = [e for e in feed if e["files"][0]["filename"] != name] + [entry]
-feed.sort(key=lambda e: e["datetime"], reverse=True)
+# Only the newest build: older ones look the same in the Updater (same name and
+# day, about the same size), and a phone on any older build gets the newest.
+feed = [max([e for e in feed if e["files"][0]["filename"] != name] + [entry], key=lambda e: e["datetime"])]
 json.dump(feed, open(sys.argv[1], "w"), indent=2)
 open(sys.argv[1], "a").write("\n")
-print(f"{len(feed)} build(s) in the feed")
+print("feed:", feed[0]["files"][0]["filename"])
 PY
 echo "Now commit and push aetheros/ota/r8q.json to $BRANCH."

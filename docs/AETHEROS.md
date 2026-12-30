@@ -28,7 +28,8 @@ hand from recovery.
 Publishing: `aetheros/release.sh out/aetheros/<zip>` (macOS or Linux, with
 `gh auth login` done) makes a GitHub release (pre-release until a build has
 booted on a phone), uploads the zip and its checksum, checks that the download
-link serves the same file, and adds the build to `aetheros/ota/r8q.json`; then
+link serves the same file, and puts the build in `aetheros/ota/r8q.json` (the
+feed holds only the newest build: older ones look the same in the Updater); then
 commit and push that file. A release made by hand on github.com works the same
 if its tag and file name are the ones in the build's `.json` (the URL there);
 `release.sh` then skips what exists and only checks the link and updates the
