@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""iOS-like app open/close motion and 12 % bigger icons for the LineageOS launcher.
+"""iOS-like app open/close motion and 23 % bigger icons for the LineageOS launcher.
 
     python3 launcher_motion.py --launcher-apk <Launcher3QuickStep.apk> --out <dir> \
         --key <key.pk8> --cert <cert.x509.pem> --build-tools <dir> --android-jar <jar> \
@@ -22,7 +22,7 @@ AetherOSLauncherMotionOverlay.apk  (dev.aetheros.overlay.launchermotion)
 
 AetherOSLauncherIconsOverlay.apk  (dev.aetheros.overlay.launchericons)
     xml/device_profiles: the launcher's own grid file with every icon size of
-    the phone grids (home screen, dock, app drawer) multiplied by 1.12. All
+    the phone grids (home screen, dock, app drawer) multiplied by 1.232 (+12 %, then +10 %). All
     other attributes are copied unchanged from the given APK. The file refers
     to launcher resources (attributes, default layouts...): it is linked against
     a stub shared library named com.android.launcher3 that pins the launcher's
@@ -86,7 +86,7 @@ INTERPOLATORS = {
 SAMPLES = 48            # polyline points; max error vs the spring < 0.0006
 
 # --- icons -------------------------------------------------------------------
-ICON_SCALE = 1.12
+ICON_SCALE = 1.232   # +12 %, then +10 % at the user's request: 1.12 * 1.10
 ICON_ATTRS = ["iconImageSize", "iconSizeLandscape", "iconSizeTwoPanelPortrait",
               "iconSizeTwoPanelLandscape", "allAppsIconSize", "allAppsIconSizeLandscape",
               "allAppsIconSizeTwoPanelPortrait", "allAppsIconSizeTwoPanelLandscape"]
@@ -494,7 +494,7 @@ def build_icons(launcher_apk, out_dir, key, cert, build_tools, android_jar, rom_
         run(aapt2, "link", "--shared-lib", "-I", android_jar, "--manifest",
             os.path.join(stub, "AndroidManifest.xml"), "-o", stub_apk, os.path.join(work, "stub.zip"))
 
-        # The overlay's device_profiles.xml: the launcher's, icon sizes x 1.12.
+        # The overlay's device_profiles.xml: the launcher's, icon sizes x ICON_SCALE.
         src = os.path.join(work, "src")
         want, changes = {}, []
         for cfg, tree in trees.items():

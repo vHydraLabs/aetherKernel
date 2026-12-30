@@ -2,6 +2,12 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Build 20261230-1757
+- App icons are rounded squares (a superellipse, like iOS) instead of
+  LineageOS' circles, in the launcher and the rest of the system.
+- Launcher icons another 10 % bigger: 1.232 times LineageOS' size (5x5 grid:
+  56 -> 69 dp).
+
 ### Build 20261230-1733
 - Updates: `ro.build.date.utc` is also set in `/product/etc/build.prop`, which
   Android loads last. Builds 1600 and 1708 changed it only in `/system`, so the

@@ -79,6 +79,40 @@ UPSTREAM_STATS_ES = ("Enviar estadísticas anónimas al proyecto en el que se ba
                      "personales que cuentan instalaciones entre dispositivos, con un identificador "
                      "único que no revela quién sos. Se envían como mucho una vez por día.")
 
+def squircle_path(n=5.0, per_quadrant=24):
+    """Icon mask (100 x 100 viewport, as config_icon_mask): the superellipse
+    |x|^n + |y|^n = 1, a square with continuous rounded corners like iOS app icons
+    (LineageOS sets a circle). Points evenly spaced along the curve (by arc
+    length), joined by Catmull-Rom cubic Beziers; the first quadrant is mirrored
+    into the others, so the shape is exactly symmetric."""
+    import math
+    dense = []
+    for i in range(4001):                       # first quadrant, (1, 0) -> (0, 1)
+        t = (math.pi / 2) * i / 4000
+        dense.append((math.cos(t) ** (2 / n), math.sin(t) ** (2 / n)))
+    acc = [0.0]
+    for a, b in zip(dense, dense[1:]):
+        acc.append(acc[-1] + math.dist(a, b))
+    q, j = [], 0
+    for k in range(per_quadrant):
+        target = acc[-1] * k / per_quadrant
+        while acc[j + 1] < target:
+            j += 1
+        u = (target - acc[j]) / (acc[j + 1] - acc[j])
+        q.append(tuple(dense[j][m] + u * (dense[j + 1][m] - dense[j][m]) for m in (0, 1)))
+    unit = (q + [(-y, x) for x, y in q] + [(-x, -y) for x, y in q] + [(y, -x) for x, y in q])
+    pts = [(50 + 50 * x, 50 - 50 * y) for x, y in unit]
+    k = len(pts)
+    f = lambda v: f"{v:.3f}".rstrip("0").rstrip(".")
+    d = [f"M{f(pts[0][0])} {f(pts[0][1])}"]
+    for i in range(k):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % k], pts[(i + 2) % k]
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
+        d.append(f"C{f(c1[0])} {f(c1[1])} {f(c2[0])} {f(c2[1])} {f(p2[0])} {f(p2[1])}")
+    return " ".join(d) + "Z"
+
+
 STRINGS = {
     "platform-res.apk": {
         "lineage_version": brand,              # About phone: "aetherOS version"
@@ -135,6 +169,9 @@ STRINGS = {
     "LineageSettingsProvider.apk": {"app_name": brand},
     "Dialer.apk": {"helplines_contact_url": const("github.com/vHydraLabs/aetherKernel")},
     "Launcher3QuickStep.apk": {"lineageos_app_name": const("aether Launcher")},
+    # App icon shape for the whole system and the launcher (when no shape is picked
+    # in its settings): rounded square instead of LineageOS' circle.
+    "framework-res.apk": {"config_icon_mask": const(squircle_path())},
 }
 
 # Overlay package suffix per target APK.
