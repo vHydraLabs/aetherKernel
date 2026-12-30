@@ -2,6 +2,10 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Next build
+- Setup wizard: pure black background in dark mode (AMOLED); the greetings
+  move slower (about 2 s each, 20.5 s loop instead of 11.7 s).
+
 ### Build 20261230-1757
 - App icons are rounded squares (a superellipse, like iOS) instead of
   LineageOS' circles, in the launcher and the rest of the system.

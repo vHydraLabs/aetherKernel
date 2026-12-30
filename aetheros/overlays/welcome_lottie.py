@@ -21,8 +21,10 @@ EM = 116
 BASELINE = 160
 WORDS = ["hola", "hello", "olá", "bonjour", "ciao", "hallo", "hej"]
 # Timing in frames (60 fps).
-ENTER, HOLD, EXIT, STEP = 27, 45, 21, 75          # words overlap by EXIT/2
-FINAL_ENTER, SHINE, FINAL_HOLD = 36, 84, 60
+# Unhurried: each greeting stays about 2 s (the first version moved on every
+# 1.25 s and felt rushed).
+ENTER, HOLD, EXIT, STEP = 42, 84, 33, 135         # words overlap by 24 frames
+FINAL_ENTER, SHINE, FINAL_HOLD = 48, 120, 120
 # Dark theme (the setup wizard starts in it: LineageOS sets
 # config_defaultNightMode=2): white words, "aether" in the boot animation's
 # grey-white. Light theme: near-black words, dark grey "aether". A white light

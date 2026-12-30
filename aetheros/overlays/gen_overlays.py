@@ -437,6 +437,17 @@ def main():
               "raw-night-v8": json.dumps(welcome_lottie.build(o.font, dark=True), separators=(",", ":"))}
     add_file("LineageSetupWizard.apk", "raw/lottie_welcome", "lottie_welcome.json", lottie["raw"])
     files["LineageSetupWizard.apk"]["raw-night/lottie_welcome.json"] = lottie["raw-night-v8"]
+    # Setup wizard background in dark mode: pure black (AMOLED) instead of the
+    # dark grey neutral1_900; light mode keeps its neutral1_50.
+    res = "color/sud_system_background_surface"
+    if rom.configs("LineageSetupWizard.apk", res) != {"", "night"}:
+        sys.exit(f"LineageSetupWizard: {res} configs changed: {rom.configs('LineageSetupWizard.apk', res)}")
+    for d, col in (("color", "@android:color/system_neutral1_50"), ("color-night", "#ff000000")):
+        files["LineageSetupWizard.apk"][f"{d}/sud_system_background_surface.xml"] = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
+            f'    <item android:color="{col}" />\n</selector>\n')
+    report.append("org.lineageos.setupwizard      color/sud_system_background_surface      night: #000000 (AMOLED)")
     report.append("org.lineageos.setupwizard      raw/lottie_welcome                        night (white)")
 
     # Build one overlay per target.
