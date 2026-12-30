@@ -14,28 +14,40 @@ aetheros/build.sh --zip lineage-24.0-20261226-nightly-r8q-signed.zip
 ```
 
 Linux only (debugfs, e2fsck, brotli, python3, java, the Android SDK with
-build-tools 37). About a minute. Output: `out/aetheros/aetherOS-27-RioDeJaneiro-<date>-r8q.zip`
-and its `.sha256`. The overlay signing key is created in `aetheros/keys/`
-(git-ignored) on the first run; keep it for later builds.
+build-tools 37). About two minutes. Output in `out/aetheros/`:
+`aetherOS-27-RioDeJaneiro-<build date>-<time>-r8q.zip`, its `.sha256`, and a
+`.json` feed entry.
 
-The zip is never committed or published from this repository: it contains
-LineageOS' vendor image with Samsung's proprietary blobs. Anyone builds their
-own from the official LineageOS download.
+Keys: `aetheros/keys/` (git-ignored, or `$AETHEROS_KEYS`) holds two RSA-4096
+keys made on the first run: `aetheros` signs the overlays, `releasekey` signs
+the zip. **Keep both.** An installed aetherOS only accepts updates signed with
+the same release key; a lost key means the next build can only be installed by
+hand from recovery.
+
+Publishing: `aetheros/release.sh out/aetheros/<zip>` makes a GitHub release
+(pre-release until a build has booted on a phone), uploads the zip and its
+checksum, checks that the download link serves the same file, and adds the
+build to `aetheros/ota/r8q.json`; then commit and push that file. The zip
+carries LineageOS' vendor image with Samsung's proprietary firmware files, as
+LineageOS' own builds on its mirrors do.
 
 What the script checks before it writes the zip, and stops on otherwise:
 the download's SHA-256 against LineageOS' API; that the build is LineageOS 24
 for r8q; that every overlay string reads back exactly as meant; e2fsck with no
 findings; every new file reads back byte for byte with its SELinux label; the
-product transfer list rebuilds the same image; boot.img reads back with our
-kernel and DTB and LineageOS' ramdisk, command line and header.
+product and system transfer lists rebuild the same images; boot.img reads back
+with our kernel and DTB and LineageOS' ramdisk, command line and header; the
+signed zip passes a port of `RecoverySystem.verifyPackage()` (what the phone
+runs before installing) against the `otacerts.zip` it installs.
 
 ## Installing (TWRP or Lineage Recovery)
 
 1. Firmware: Android 13 based bootloader or newer (the installer checks).
 2. Coming from One UI or UN1CA: back up, then **Format Data** (encryption differs).
 3. Flash `aetherOS-27-RioDeJaneiro-<date>-r8q.zip`. Lineage Recovery says the
-   signature does not verify (it is no longer LineageOS' signature): choose
-   *Yes* to install anyway. TWRP does not check signatures.
+   signature does not verify (its keys are LineageOS', the zip is signed with
+   aetherOS' release key): choose *Yes* to install anyway. TWRP does not check
+   signatures.
 4. Optional: flash Magisk for root, which Aether Kernel Manager needs to change
    kernel settings.
 5. Reboot. The first boot takes a few minutes.
@@ -45,10 +57,25 @@ format needed), or any other ROM with a format.
 
 ## Updates
 
-The Updater asks `aetheros/ota/r8q.json` in this repository (branch
-`ccr-91b90d30-rh3imx`), which is an empty list: no aetherOS OTA is offered,
-and the LineageOS nightlies are not offered either, since they would remove
-aetherOS. Security updates come as a new aetherOS build from a newer nightly.
+Settings > System > aetherOS updates asks `aetheros/ota/r8q.json` in this
+repository (branch `ccr-91b90d30-rh3imx`, served by raw.githubusercontent.com),
+in the format of LineageOS' API. LineageOS nightlies are not offered (they
+would remove aetherOS); security updates come as a new aetherOS build from a
+newer nightly.
+
+How a new build gets to the phone, as the Updater's code does it:
+1. The feed lists it with `datetime` newer than the phone's `ro.build.date.utc`
+   (aetherOS sets that to its own build time, so a new aetherOS on the same
+   nightly is offered too), `type` "nightly" and `os_sdk_level` 37.
+2. The Updater downloads the release asset (GitHub answers with one redirect,
+   which the downloader follows) and checks the SHA-256 and the signature with
+   `RecoverySystem.verifyPackage()` against `/system/etc/security/otacerts.zip`,
+   which holds aetherOS' release certificate (and LineageOS').
+3. Install: the Updater reboots into recovery with the package. With TWRP that
+   path is not verified; the sure way is *Export* in the Updater's menu (or the
+   release page) and flashing the zip in TWRP.
+
+Not tested yet: nothing of this has run on a phone.
 
 ## What the base looks like (lineage-24.0 sources)
 
@@ -107,7 +134,7 @@ A clean aetherOS install has no `su`. Two options for the app:
 
 ## Not changed
 
-Vendor and its blobs, system, system_ext, odm, the ramdisk, firmware, thermal
+Vendor and its blobs, system_ext, odm, the ramdisk, firmware, thermal
 and voltage limits, SELinux enforcing, the recovery. dtbo: aetherKernel's is
 byte-identical to LineageOS' for this build, so it is kept (the script replaces
 it only if they differ). The installer keeps every LineageOS check.
@@ -151,19 +178,38 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 
 | Entry | Change |
 |---|---|
-| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (2 props), 5 overlays, both boot animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
+| `system.new.dat.br`, `system.transfer.list` | `/system/build.prop`: `ro.build.date`, `ro.build.date.utc` = build time; `/system/etc/security/otacerts.zip` + aetherOS release certificate; hashtree regenerated |
+| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (2 props), 6 overlays, both boot animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
 | `boot.img` | aetherKernel Image + DTB; AVB hash footer regenerated with LineageOS' salt and props |
 | `updater-script` | 5 `ui_print` lines |
+| `META-INF/com/android/metadata`, `metadata.pb` | `post-timestamp` = build time; `ota-property-files` recomputed for the new zip |
+| archive comment | whole-file signature (aetherOS release key), the format of AOSP's `signapk -w` |
 | everything else | byte-identical to LineageOS' zip |
 
 About phone shows "aetherOS version: 27 Río de Janeiro (LineageOS
 24.0-20261226-NIGHTLY-r8q)"; the Updater header "aetherOS 27 Río de Janeiro".
 
+## Glass
+
+LineageOS 24 already has SurfaceFlinger's real background blur on for this
+phone (`ro.surface_flinger.supports_background_blur=1` in vendor) and Android's
+blur design (`config_enableBlurExpansion`, app-launch blur, translucent power
+menu). SystemUI paints the shade / Quick Settings panel with
+`ShadeColors.shadePanel()`: `shade_panel_fg` over `shade_panel_bg` over
+`shade_panel_scrim`, all framework colours. `AetherOSGlassOverlay` keeps their
+colours and lowers their alpha (fg 0.32 → 0.20, bg 0.32 → 0.22, scrim 0.40 →
+0.28, light and dark): the panel goes from about 72 % to about 55 % opaque, so
+more of the blurred content shows through. Blur radius and GPU cost unchanged.
+
+Refraction (light bending at the edges, as in Apple's Liquid Glass) is shader
+code inside SystemUI and the launcher. SystemUI and Settings are signed with
+LineageOS' platform key (same certificate as framework-res), the launcher with
+another LineageOS key; changing their code means re-signing them, which Android
+rejects. It needs a build from LineageOS source with our own keys.
+
 ## Still open
 
 - Booting it on a phone.
 - Settings homepage entry and Quick Settings tile for Aether Kernel Manager.
-
-- Zip signature: TWRP does not check it; Lineage Recovery shows "signature
-  verification failed" and offers to install anyway. Own release keys and a
-  matching `otacerts.zip` come with OTA support.
+- Lineage Recovery keeps LineageOS' keys, so it asks before installing an
+  aetherOS zip.

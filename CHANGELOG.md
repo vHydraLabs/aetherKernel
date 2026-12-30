@@ -5,8 +5,15 @@
 - `aetheros/build.sh` turns the official LineageOS 24 nightly for r8q into
   aetherOS: names in every language, "aether" boot animation, Copacabana
   wallpaper, Aether Kernel Manager as a system app, aetherKernel in boot.
-  See docs/AETHEROS.md. The resulting zip is not published here (it carries
-  Samsung's vendor blobs); build it from LineageOS' own download.
+  See docs/AETHEROS.md.
+- Glass shade: `AetherOSGlassOverlay` lowers the alpha of the shade / Quick
+  Settings panel colours (about 72 % to 55 % opaque) over the real blur that
+  LineageOS already runs. Frosted glass, not refraction: refraction needs
+  changes to SystemUI's code, which is signed with LineageOS' platform key.
+- Updates: the zip is signed with an aetherOS release key, `/system` trusts it
+  (`otacerts.zip`) and carries the aetherOS build time, and
+  `aetheros/release.sh` publishes a build as a GitHub release and adds it to
+  `aetheros/ota/r8q.json`, the feed of Settings > System > aetherOS updates.
 
 ## 27.0 – Rio de Janeiro (2026-12-29)
 

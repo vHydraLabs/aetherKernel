@@ -30,6 +30,9 @@ REPO = "https://github.com/vHydraLabs/aetherKernel"
 OTA_URL = ("https://raw.githubusercontent.com/vHydraLabs/aetherKernel/"
            "ccr-91b90d30-rh3imx/aetheros/ota/{device}.json")
 
+# Shade panel alphas (LineageOS: fg 0.32, bg 0.32, scrim 0.4).
+GLASS = {"fg": 0.2, "bg": 0.22, "scrim": 0.28}
+
 # Transliterations of "LineageOS" some locales use instead of the Latin name.
 TRANSLIT = ["لینیِج اواِس"]
 
@@ -190,6 +193,38 @@ def main():
         f.write(manifest("dev.aetheros.overlay.wallpaper", "android"))
     link(o.build_tools, o.android_jar, o.key, o.cert, src, os.path.join(o.out, "AetherOSWallpaperOverlay.apk"))
     report.append("android                      default_wallpaper            nodpi")
+
+    # Glass shade. SystemUI paints the notification shade / Quick Settings panel with
+    # ShadeColors.shadePanel(): shade_panel_fg over shade_panel_bg, over
+    # shade_panel_scrim, on top of SurfaceFlinger's real background blur (already on
+    # in this build: ro.surface_flinger.supports_background_blur=1,
+    # config_enableBlurExpansion=true). Lower alphas let more of the blurred content
+    # through: total panel opacity goes from about 72 % to about 55 %. Colours and
+    # lStar stay LineageOS' own; the blur radius is unchanged (no extra GPU cost).
+    src = os.path.join(work, "glass")
+    files = {}
+    for night, (fg, bg_lstar) in {"": ("system_accent1_100", 98), "-night": ("system_accent1_800", 4)}.items():
+        files[f"color{night}/shade_panel_fg_color.xml"] = (fg, GLASS["fg"], None)
+        files[f"color{night}/shade_panel_bg_color.xml"] = ("system_neutral1_500", GLASS["bg"], bg_lstar)
+    files["color/shade_panel_scrim_color.xml"] = ("#ff404040", GLASS["scrim"], None)
+    for rel, (color, alpha, lstar) in files.items():
+        os.makedirs(os.path.join(src, "res", os.path.dirname(rel)), exist_ok=True)
+        ref = color if color.startswith("#") else f"@android:color/{color}"
+        extra = f'\n          android:lStar="{lstar}"' if lstar is not None else ""
+        with open(os.path.join(src, "res", rel), "w") as f:
+            f.write('<?xml version="1.0" encoding="utf-8"?>\n'
+                    '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                    f'    <item android:color="{ref}"{extra}\n          android:alpha="{alpha}" />\n'
+                    '</selector>\n')
+    with open(os.path.join(src, "AndroidManifest.xml"), "w") as f:
+        f.write(manifest("dev.aetheros.overlay.glass", "android"))
+    out_apk = os.path.join(o.out, "AetherOSGlassOverlay.apk")
+    link(o.build_tools, o.android_jar, o.key, o.cert, src, out_apk)
+    for rel, (color, alpha, lstar) in files.items():
+        tree = run(aapt2, "dump", "xmltree", "--file", "res/" + rel.replace("-night/", "-night-v8/"), out_apk)
+        if f"alpha(0x0101031f)={alpha}" not in tree or (lstar is not None and f"lStar(0x01010647)={lstar}" not in tree):
+            sys.exit(f"{out_apk}: res/{rel} does not read back as written:\n{tree}")
+    report.append(f"android                      shade_panel_*                alpha fg {GLASS['fg']}, bg {GLASS['bg']}, scrim {GLASS['scrim']}")
 
     shutil.rmtree(work)
     print("\n".join(report))
