@@ -4,8 +4,9 @@
 #
 #   aetheros/release.sh out/aetheros/aetherOS-27-RioDeJaneiro-<id>-r8q.zip
 #
-# Needs gh with push access to the repository. The release is marked as a
-# pre-release until a build has been booted on a phone.
+# Runs on macOS or Linux. Needs gh, logged in (gh auth login) with push access to
+# the repository, python3 and curl. The release is marked as a pre-release
+# until a build has been booted on a phone.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,11 +15,17 @@ BRANCH=ccr-91b90d30-rh3imx
 FEED=$ROOT/aetheros/ota/r8q.json
 die() { echo "release: $*" >&2; exit 1; }
 
-Z=$(realpath "$1"); NAME=$(basename "$Z"); J=${Z%.zip}.json
+Z=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); NAME=$(basename "$Z"); J=${Z%.zip}.json
 [ -f "$Z" ] && [ -f "$J" ] || die "need $Z and its .json from build.sh"
 read -r sha size url < <(python3 -I -c 'import json,sys; f=json.load(open(sys.argv[1]))["files"][0]; print(f["sha256"], f["size"], f["url"])' "$J")
-[ "$(sha256sum "$Z" | cut -d' ' -f1)" = "$sha" ] || die "$NAME does not match its .json"
-[ "$(stat -c %s "$Z")" = "$size" ] || die "size mismatch"
+read -r fsha fsize < <(python3 -I -c '
+import hashlib, os, sys
+h = hashlib.sha256()
+with open(sys.argv[1], "rb") as f:
+    while c := f.read(1 << 20): h.update(c)
+print(h.hexdigest(), os.path.getsize(sys.argv[1]))' "$Z")
+[ "$fsha" = "$sha" ] || die "$NAME does not match its .json (SHA-256)"
+[ "$fsize" = "$size" ] || die "size mismatch"
 TAG=$(echo "$url" | sed -n 's#.*/releases/download/\([^/]*\)/.*#\1#p')
 [ -n "$TAG" ] || die "no tag in $url"
 BUILD_ID=${TAG#aetheros-27-}
@@ -40,8 +47,8 @@ The zip carries LineageOS' vendor image, which includes Samsung's proprietary fi
 NOTES
 
 echo "== release $TAG"
-id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id 2>/dev/null || true)
-if [ -z "$id" ]; then
+id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq .id 2>/dev/null) || id=
+if ! [[ $id =~ ^[0-9]+$ ]]; then
   id=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$BRANCH" \
     -f name="aetherOS 27 Río de Janeiro ($BUILD_ID)" -F prerelease=true -F body=@"$notes" --jq .id)
 fi
@@ -53,7 +60,7 @@ if ! gh api "repos/$REPO/releases/$id/assets" --jq '.[].name' | grep -qx "$NAME"
     -H "Content-Type: application/zip" --input "$Z" --jq '.name + " " + (.size|tostring)'
 fi
 if ! gh api "repos/$REPO/releases/$id/assets" --jq '.[].name' | grep -qx "$NAME.sha256"; then
-  (cd "$(dirname "$Z")" && sha256sum "$NAME") > "$Z.sha256"
+  echo "$sha  $NAME" > "$Z.sha256"
   gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$NAME.sha256" \
     -H "Content-Type: text/plain" --input "$Z.sha256" --jq .name
 fi

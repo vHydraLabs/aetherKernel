@@ -24,10 +24,15 @@ the zip. **Keep both.** An installed aetherOS only accepts updates signed with
 the same release key; a lost key means the next build can only be installed by
 hand from recovery.
 
-Publishing: `aetheros/release.sh out/aetheros/<zip>` makes a GitHub release
-(pre-release until a build has booted on a phone), uploads the zip and its
-checksum, checks that the download link serves the same file, and adds the
-build to `aetheros/ota/r8q.json`; then commit and push that file. The zip
+Publishing: `aetheros/release.sh out/aetheros/<zip>` (macOS or Linux, with
+`gh auth login` done) makes a GitHub release (pre-release until a build has
+booted on a phone), uploads the zip and its checksum, checks that the download
+link serves the same file, and adds the build to `aetheros/ota/r8q.json`; then
+commit and push that file. A release made by hand on github.com works the same
+if its tag and file name are the ones in the build's `.json` (the URL there);
+`release.sh` then skips what exists and only checks the link and updates the
+feed. Each build's entry is kept in `aetheros/ota/builds/`. Cloud sessions of
+Claude Code cannot create releases, so this step runs on your own account. The zip
 carries LineageOS' vendor image with Samsung's proprietary firmware files, as
 LineageOS' own builds on its mirrors do.
 
