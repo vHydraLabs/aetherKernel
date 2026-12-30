@@ -15,3 +15,4 @@ dist/Image-stock-baseline
 # aetherOS: build output and the overlay signing key (never commit keys)
 out/
 aetheros/keys/
+__pycache__/

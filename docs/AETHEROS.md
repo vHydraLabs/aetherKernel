@@ -104,28 +104,55 @@ tree's `rro_overlays` use. None of the target packages below declares
 | Where the user sees it | Defined in | Change |
 |---|---|---|
 | *About phone → "LineageOS version"* (title) | `lineage-sdk` `lineage/res/res/values*/strings.xml` → `lineage_version` (package `lineageos.platform`) | RRO, every locale |
-| *About phone* (value) | prop `ro.lineage.version` (`vendor/lineage/config/version.mk`) | build.prop → `aetherOS 27.0 (24.0-<date>)` |
-| `ro.lineage.display.version` | same | `aetherOS 27.0 Rio de Janeiro` |
+| *About phone* (value) | prop `ro.lineage.version` (`vendor/lineage/config/version.mk`) | build.prop → `27 Río de Janeiro (<build id>)` |
+| `ro.lineage.display.version` | same | `aetherOS-27-RioDeJaneiro-<build id>-r8q` |
+| Settings' legal entry | prop `ro.lineagelegal.url` | build.prop → [Legal and privacy](#legal-and-privacy) below |
 | `ro.lineage.build.version` (24.0) | same | **kept**: the Updater compares it |
 | "LineageOS updates", "LineageOS System", API level label | `lineage-sdk` strings | RRO, every locale |
 | Setup wizard "Welcome to LineageOS", features page title | `SetupWizard` `os_name`, `setup_services` | RRO (`os_name` is untranslated, so one value covers all locales) |
+| Setup wizard welcome animation | `SetupWizard` `raw/lottie_welcome` (Lottie, the LineageOS logo) | RRO → `aetheros/overlays/welcome_lottie.py`: "hola", "hello", "olá", "bonjour", "ciao", "hallo", "hej" in white, one after another, then "aether" with a white light sweeping across it (11.7 s, loops) |
+| Setup wizard statistics checkbox and privacy text | `services_metrics_label`, `services_pp_explanation`, `services_privacy_policy_uri` | RRO: says plainly that the statistics go to LineageOS, the project aetherOS is based on; the link opens [Legal and privacy](#legal-and-privacy) |
+| Logos (setup wizard, Updater, LineageParts, Android-version easter egg, platform launcher icon, Twelve) | `drawable/logo`, `lineage_mark_tight`, `logo_lineage`, `platlogo_lineage`, `octo_bg_lineage`, `ic_launcher_lineageos`, `ic_lineage_library` | RRO → vectors drawn by `aetheros/overlays/vectors.py` from Inter Display Light ("aether") and the aether mark; white or the theme's text colour |
+| LineageParts, Settings, AdvancedDisplay, LineageSettingsProvider, Dialer, launcher name | strings that name LineageOS | RRO, every locale; the launcher is "aether Launcher" |
 | Updater name, header, list entries | `Updater` `brand_name`, `header_build_version`, `list_build_version*` | RRO |
 | Updater server | `Updater` `updater_server_url` = `https://download.lineageos.org/api/v2/devices/{device}/builds` | RRO → our JSON in the same API v2 format (GitHub Releases) |
-| Boot animation | `/product/media/bootanimation.zip`, `bootanimation-dark.zip` (`vendor/lineage/bootanimation`: stored zip, `desc.txt` "W H 60" + `part0..2`) | Replaced by `aetheros/bootanimation/gen_bootanimation.py`: "aether" in Inter Display Light (SIL OFL) with a highlight sweep, 1080x360 at 30 fps, loops until boot completes |
-| Wallpaper | framework `drawable/default_wallpaper` (LineageOS overlays it at priority 1) | `aetheros/wallpaper/gen_wallpaper.py` from `copacabana.jpg`: the photo across the middle, progressive blur to the edges; overlay at priority 10 |
+| Boot animation | `/product/media/bootanimation.zip`, `bootanimation-dark.zip` (`vendor/lineage/bootanimation`: stored zip, `desc.txt` "W H 60" + `part0..2`) | Replaced by `aetheros/bootanimation/gen_bootanimation.py`: "aether" in Inter Display Light (SIL OFL) with a highlight sweep, 1080x360 at 30 fps, loops until boot completes; then an outro (part `c 1`): the word turns white, grows a little and fades into black (0.8 s) |
+| Shutdown / reboot animation | none in LineageOS; `bootanimation` plays `/product/media/shutdownanimation.zip` when init runs it at shutdown, which it does only with `ro.init.shutdown_animation=true` (`system/core/init/reboot.cpp`) | `shutdownanimation.zip` from the same script: the word fades in, the light sweeps back right to left, it dims to black (2.2 s), then black until the screen goes off; the prop is added to `/product/etc/build.prop` |
+| Wallpaper | framework `drawable/default_wallpaper`; LineageOS' product overlay (priority 1) defines it for `television`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`, `nodpi`, `sw600dp-nodpi`, `sw720dp-nodpi` | `aetheros/wallpaper/gen_wallpaper.py` from `copacabana.jpg`: the photo across the middle, progressive blur to the edges; overlay at priority 10 with the same image in **every** one of those configurations (the first build had only `nodpi`, and the phone picked LineageOS' `xxhdpi` one) |
 | Accent colour | Monet takes it from the wallpaper by default | Blue/teal from the photo; a fixed `#0A84FF` would need a first-boot secure setting |
 | Settings home entry "aetherOS" | Settings injects tiles (`com.android.settings.action.EXTRA_SETTINGS`, category `com.android.settings.category.ia.homepage`) from **system** apps only | Aether Kernel Manager in `/system_ext/priv-app` declares the tile |
 | Quick Settings profile tile | `TileService` in the app | App change |
 | aetherKernel | `boot.img`, `dtbo.img` | `los24` build |
 
-Translations: a target locale string beats an overlay's default string, so the
-overlays are generated from the LineageOS sources: every `values*/strings.xml`
-entry that names the product is copied with "LineageOS" replaced by "aetherOS".
+Translations and densities: a target's locale or density entry beats an
+overlay's default entry, so `aetheros/overlays/gen_overlays.py` reads the
+build's own APKs and every static overlay of the ROM (vendor, product,
+system_ext) and gives each overlaid resource every configuration that the target
+or a lower-ranked overlay defines. It stops if a higher-ranked overlay defines
+it, and if any new text still says LineageOS. Every overlay is read back after
+signing.
 
-Kept on purpose (they describe LineageOS itself, and renaming them would be
-false): *LineageOS legal* (licences), the privacy-policy and statistics texts
-of the setup wizard, *Lineage Recovery*, wiki and bug-report links. The About
-screen will also say "Based on LineageOS".
+What stays (not visible in normal use, or not changeable by an overlay):
+package names (`org.lineageos.*`), `ro.build.fingerprint` and the other build
+props that contain `lineage_r8q`, the Lineage Recovery image in the zip (TWRP
+users don't flash it), texts that LineageOS hard-codes in Java, and the setup
+wizard's page transitions (code in the platform-signed app).
+
+## Legal and privacy
+
+aetherOS is the official LineageOS 24 build for the Galaxy S20 FE (r8q),
+repacked: names, logos, animations, wallpaper and the kernel are changed by
+`aetheros/build.sh`; everything else is LineageOS' and AOSP's code under their
+licences. The licences are those of LineageOS: <https://lineageos.org/legal>.
+
+aetherOS collects nothing. The only statistics on the phone are LineageOS'
+own: if *Help improve LineageOS* (shown as "Send anonymous statistics to the
+project aetherOS is based on") is on in the setup wizard or in Settings >
+System > Privacy, the phone sends LineageOS a hashed device id, the device
+name, the build version, the country and the carrier, at most once a day
+(`lineagestats/ReportingServiceManager.java`). LineageOS'
+privacy policy: <https://lineageos.org/legal>. Turn it off in the setup wizard
+or in Settings at any time.
 
 ## Kernel control without Magisk
 
@@ -185,15 +212,15 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 | Entry | Change |
 |---|---|
 | `system.new.dat.br`, `system.transfer.list` | `/system/build.prop`: `ro.build.date`, `ro.build.date.utc` = build time; `/system/etc/security/otacerts.zip` + aetherOS release certificate; hashtree regenerated |
-| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (2 props), 6 overlays, both boot animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
+| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (4 props), 11 overlays, boot (light and dark) and shutdown animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
 | `boot.img` | aetherKernel Image + DTB; AVB hash footer regenerated with LineageOS' salt and props |
 | `updater-script` | 5 `ui_print` lines |
 | `META-INF/com/android/metadata`, `metadata.pb` | `post-timestamp` = build time; `ota-property-files` recomputed for the new zip |
 | archive comment | whole-file signature (aetherOS release key), the format of AOSP's `signapk -w` |
 | everything else | byte-identical to LineageOS' zip |
 
-About phone shows "aetherOS version: 27 Río de Janeiro (LineageOS
-24.0-20261226-NIGHTLY-r8q)"; the Updater header "aetherOS 27 Río de Janeiro".
+About phone shows "aetherOS version: 27 Río de Janeiro (<build id>)"; the
+Updater header "aetherOS 27 Río de Janeiro".
 
 ## Glass
 

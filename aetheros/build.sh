@@ -69,9 +69,10 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$LOS_ZIP$DATE" ] || die "give --date YYYYMMDD or --zip <lineage zip>"
 
-for t in python3 brotli debugfs e2fsck zip unzip xz openssl java git curl; do
+for t in python3 brotli debugfs e2fsck fsck.erofs zip unzip xz openssl java git curl; do
   command -v $t >/dev/null || die "$t is missing"
 done
+python3 -c "import fontTools, PIL" 2>/dev/null || die "python3 needs fonttools and pillow (pip install fonttools pillow)"
 SDK=${ANDROID_HOME:-$(sed -n 's/^sdk.dir=//p' "$ROOT/app/AetherKernelManager/local.properties" 2>/dev/null)}
 BT=$SDK/build-tools/37.0.0
 JAR=$(ls -d "$SDK"/platforms/android-37*/android.jar 2>/dev/null | tail -1)
@@ -102,7 +103,7 @@ mkdir -p "$W/z"
 unzip -q -o "$LOS_ZIP" -d "$W/z" META-INF/com/google/android/updater-script dynamic_partitions_op_list \
   META-INF/com/android/metadata META-INF/com/android/metadata.pb boot.img dtbo.img \
   product.new.dat.br product.transfer.list system.new.dat.br system.transfer.list \
-  system_ext.new.dat.br system_ext.transfer.list
+  system_ext.new.dat.br system_ext.transfer.list vendor.new.dat.br vendor.transfer.list
 grep -q "\"$DEVICE\"" "$W/z/META-INF/com/google/android/updater-script" || die "not a $DEVICE build"
 
 step "Tools: mkbootimg, avbtool (LineageOS mirrors, pinned)"
@@ -118,18 +119,36 @@ img() {   # <part>: <part>.new.dat.br -> <part>.img
   rm "$W/z/$1.new.dat" "$W/z/$1.new.dat.br"
 }
 
-step "Overlay targets from this build"
-mkdir -p "$W/apks"
+step "Overlay targets and the ROM's own overlays, from this build"
+# Targets: the APKs whose resources aetherOS overlays. ROM overlays: every static
+# overlay of the build, so ours cover every configuration they use and none of
+# them outranks ours (gen_overlays.py checks both).
+mkdir -p "$W/apks" "$W/rom-overlays"/{vendor,product,system_ext}
 img system
-debugfs -R "dump /system/framework/org.lineageos.platform-res.apk $W/apks/platform-res.apk" "$W/system.img"
 img system_ext
-for a in LineageSetupWizard Updater LineageParts; do
-  debugfs -R "dump /priv-app/$a/$a.apk $W/apks/$a.apk" "$W/system_ext.img"
+img product
+img vendor
+dumpf() {  # image path name
+  debugfs -R "dump $2 $W/apks/$3" "$W/$1.img" 2>/dev/null
+  [ -s "$W/apks/$3" ] || die "could not read $1:$2"
+}
+dumpf system /system/framework/org.lineageos.platform-res.apk platform-res.apk
+dumpf system /system/framework/framework-res.apk framework-res.apk
+dumpf system /system/app/AdvancedDisplay/AdvancedDisplay.apk AdvancedDisplay.apk
+for a in LineageSetupWizard Updater LineageParts Settings LineageSettingsProvider Launcher3QuickStep; do
+  dumpf system_ext /priv-app/$a/$a.apk $a.apk
 done
-rm "$W/system_ext.img"
-for f in platform-res LineageSetupWizard Updater LineageParts; do
-  [ -s "$W/apks/$f.apk" ] || die "could not read $f.apk from the images"
-done
+dumpf product /priv-app/Dialer/Dialer.apk Dialer.apk
+dumpf product /app/Twelve/Twelve.apk Twelve.apk
+debugfs -R "rdump /overlay $W/rom-overlays/product" "$W/product.img" 2>/dev/null
+debugfs -R "rdump /overlay $W/rom-overlays/system_ext" "$W/system_ext.img" 2>/dev/null
+mkdir -p "$W/vendor-fs"
+fsck.erofs --extract="$W/vendor-fs" "$W/vendor.img" >/dev/null
+cp -r "$W/vendor-fs/overlay/." "$W/rom-overlays/vendor/"
+rm -rf "$W/vendor-fs" "$W/vendor.img" "$W/system_ext.img"
+n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
+[ "$n" -gt 40 ] || die "only $n ROM overlays found"
+echo "$(ls "$W/apks" | wc -l) target APKs, $n ROM overlays"
 
 step "Keys"
 newkey() {  # name subject
@@ -148,7 +167,8 @@ step "Assets"
 mkdir -p "$W/assets"
 python3 "$A/wallpaper/gen_wallpaper.py" "$WALLPAPER_SRC" "$W/assets/wallpaper.jpg"
 python3 "$A/bootanimation/gen_bootanimation.py" "$FONT" "$W/assets" >/dev/null
-python3 "$A/overlays/gen_overlays.py" --apks "$W/apks" --wallpaper "$W/assets/wallpaper.jpg" \
+python3 "$A/overlays/gen_overlays.py" --apks "$W/apks" --rom-overlays "$W/rom-overlays" \
+  --wallpaper "$W/assets/wallpaper.jpg" --font "$FONT" \
   --out "$W/overlays" --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" \
   --build-tools "$BT" --android-jar "$JAR"
 
@@ -215,20 +235,25 @@ put system "$W/otacerts.zip" /system/etc/security/otacerts.zip
 close_part system
 
 step "product"
-img product
 open_part product
 debugfs -R "cat /etc/build.prop" "$W/product.img" > "$W/build.prop"
 lineage=$(sed -n 's/^ro.lineage.version=//p' "$W/build.prop")
 [ -n "$lineage" ] || die "ro.lineage.version is not in product/etc/build.prop"
-# About phone shows ro.lineage.version under "aetherOS version"; the LineageOS build
-# stays visible. ro.lineage.build.version stays: the Updater compares it.
+# About phone shows ro.lineage.version under "aetherOS version". The LineageOS base
+# is in docs and release notes, not on the phone. ro.lineage.build.version stays:
+# the Updater compares it. Settings' legal entry opens ro.lineagelegal.url.
 python3 -I "$A/tools/set_props.py" "$W/build.prop" \
-  "ro.lineage.version=$VERSION $CODENAME (LineageOS $lineage)" \
-  "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE"
-grep "^ro.lineage" "$W/build.prop"
+  "ro.lineage.version=$VERSION $CODENAME ($BUILD_ID)" \
+  "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE" \
+  "ro.lineagelegal.url=https://github.com/$REPO/blob/ccr-91b90d30-rh3imx/docs/AETHEROS.md#legal-and-privacy" \
+  "+ro.init.shutdown_animation=true"
+echo "based on LineageOS $lineage"
+grep -E "^ro.lineage|^ro.init.shutdown" "$W/build.prop"
 put product "$W/build.prop" /etc/build.prop
 put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip
+# Played by init at power off / reboot when ro.init.shutdown_animation is true.
+put product "$W/assets/shutdownanimation.zip" /media/shutdownanimation.zip
 for o in "$W"/overlays/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk

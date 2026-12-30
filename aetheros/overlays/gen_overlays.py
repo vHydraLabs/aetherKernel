@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Build the aetherOS runtime resource overlays (RROs) for a LineageOS build.
 
-    python3 gen_overlays.py --apks <dir> --wallpaper <jpg> --out <dir> \
-        --key <key.pk8> --cert <cert.x509.pem> --build-tools <dir> --android-jar <jar>
+    python3 gen_overlays.py --apks <dir> --rom-overlays <dir> --wallpaper <jpg> --font <otf> \
+        --out <dir> --key <key.pk8> --cert <cert.x509.pem> --build-tools <dir> --android-jar <jar>
 
-<dir> from --apks holds the target APKs taken from the ROM being rebranded
-(platform-res.apk, LineageSetupWizard.apk, Updater.apk, LineageParts.apk).
-Every string listed in SPEC is rewritten in every locale the target ships it
-in, because a locale's own translation beats an overlay of the default value.
-After linking, each overlay is dumped again and every value is compared with
-what was meant: the build stops on any mismatch.
+--apks holds the target APKs taken from the ROM being rebranded (file names in
+TARGETS). --rom-overlays holds the ROM's own overlays, in sub-folders named
+after their partition (vendor/, product/, system_ext/...).
 
-What is not rebranded on purpose: legal and privacy texts, statistics (they
-are sent to LineageOS), Lineage Recovery, the Lineage SDK API level and
-permission descriptions: they describe LineageOS components, which stay.
+Every overlaid resource is written in every configuration (locale, density...)
+that the target or any lower-ranked ROM overlay defines it in: a better
+matching configuration elsewhere would win over ours (this is why the first
+wallpaper overlay, nodpi only, lost to LineageOS' xxhdpi one). A ROM overlay
+that outranks ours (a later partition, or product with a higher priority)
+and defines the same resource stops the build. After linking, each overlay is
+dumped again and every value is compared with what was meant.
+
+No visible "LineageOS" or "Lineage" stays in the texts overlaid here. Where a
+text describes a LineageOS service (statistics go to LineageOS' server, the
+privacy policy is LineageOS'), it is rewritten to say so without the name
+("the project aetherOS is based on") rather than claimed for aetherOS.
 """
 import argparse
 import os
@@ -23,85 +29,213 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from vectors import Text, path_data  # noqa: E402
+import welcome_lottie  # noqa: E402
+
 NAME = "aetherOS"
 VERSION = "27"
 CODENAME = "Río de Janeiro"
 REPO = "https://github.com/vHydraLabs/aetherKernel"
-OTA_URL = ("https://raw.githubusercontent.com/vHydraLabs/aetherKernel/"
-           "ccr-91b90d30-rh3imx/aetheros/ota/{device}.json")
+BRANCH = "ccr-91b90d30-rh3imx"
+DOCS = f"{REPO}/blob/{BRANCH}/docs/AETHEROS.md"
+OTA_URL = f"https://raw.githubusercontent.com/vHydraLabs/aetherKernel/{BRANCH}/aetheros/ota/{{device}}.json"
+PRIORITY = 10
+PARTITION = "product"
+# Static overlay order: a later partition beats an earlier one; inside one
+# partition the higher android:priority wins.
+PARTITIONS = ["system", "vendor", "odm", "oem", "product", "system_ext"]
 
 # Shade panel alphas (LineageOS: fg 0.32, bg 0.32, scrim 0.4).
 GLASS = {"fg": 0.2, "bg": 0.22, "scrim": 0.28}
+# aetherOS mark (the "A" of Aether Kernel Manager's icon), in a 108 viewport.
+MARK = [(54, 30), (74, 70), (66, 70), (54, 45), (42, 70), (34, 70)]
 
-# Transliterations of "LineageOS" some locales use instead of the Latin name.
-TRANSLIT = ["لینیِج اواِس"]
+# --- string rules: (config, value) -> new value -----------------------------
 
-
-def brand(v):
-    """LineageOS -> aetherOS."""
-    for t in ["LineageOS"] + TRANSLIT:
-        if t in v:
-            return v.replace(t, NAME)
-    return None
+NAMES = [("لینیِج اواِس", NAME), ("LineageOS", NAME), ("lineageOS", NAME), ("Lineage OS", NAME),
+         ("لینیِج", NAME), ("Lineage", NAME)]
 
 
-def based(v):
-    """LineageOS 24.0 -> aetherOS 27 · LineageOS 24.0 (list of builds in Updater)."""
-    return v.replace("LineageOS", f"{NAME} {VERSION} · LineageOS") if "LineageOS" in v else None
+def brand(cfg, v):
+    for old, new in NAMES:
+        v = v.replace(old, new)
+    return v
 
 
 def const(c):
-    return lambda v: c
+    return lambda cfg, v: c
 
 
-SPEC = {
-    "platform": ("platform-res.apk", "lineageos.platform", {
-        "lineage_version": brand,          # About phone: "aetherOS version"
-        "lineage_updates": brand,          # Settings > System > "aetherOS updates"
+def text(en, es):
+    """Our own wording (English; Spanish for es-* locales), in every locale."""
+    return lambda cfg, v: es if cfg == "es" or cfg.startswith("es-") else en
+
+
+UPSTREAM_STATS_EN = ("Send anonymous statistics to the project aetherOS is based on: non-personal "
+                     "data that counts installations across devices, including a unique identifier "
+                     "that does not reveal who you are. It is sent at most once a day.")
+UPSTREAM_STATS_ES = ("Enviar estadísticas anónimas al proyecto en el que se basa aetherOS: datos no "
+                     "personales que cuentan instalaciones entre dispositivos, con un identificador "
+                     "único que no revela quién sos. Se envían como mucho una vez por día.")
+
+STRINGS = {
+    "platform-res.apk": {
+        "lineage_version": brand,              # About phone: "aetherOS version"
+        "lineage_updates": brand,              # Settings > System > "aetherOS updates"
         "lineageos_system_label": brand,
-    }),
-    "setupwizard": ("LineageSetupWizard.apk", "org.lineageos.setupwizard", {
-        "os_name": const(NAME),            # "Welcome to aetherOS"
+        "lineage_api_level": brand,
+        "permdesc_useHardwareFramework": brand,
+        "permdesc_writeSecureSettings": brand,
+        "permdesc_writeSettings": brand,
+        "permlab_writeSecureSettings": brand,
+        "permlab_writeSettings": brand,
+    },
+    "LineageSetupWizard.apk": {
+        "os_name": const(NAME),                # "Welcome to aetherOS"
         "setup_services": brand,
-    }),
-    "updater": ("Updater.apk", "org.lineageos.updater", {
+        "update_recovery_title": brand,
+        "update_recovery_setting": brand,
+        "update_recovery_description": brand,
+        # The metrics switch enables LineageOS' statistics (on by default in the wizard).
+        # Its format arguments (wording with the OS name) are no longer used.
+        "services_metrics_label": text(UPSTREAM_STATS_EN, UPSTREAM_STATS_ES),
+        "services_pp_explanation": text(
+            "These services work for you to extend the capabilities of your device. Statistics "
+            "are handled under the privacy policy of the project aetherOS is based on, linked below.",
+            "Estos servicios amplían las capacidades de tu dispositivo. Las estadísticas se tratan "
+            "según la política de privacidad del proyecto en el que se basa aetherOS, enlazada abajo."),
+        "services_privacy_policy_uri": const(f"{DOCS}#legal-and-privacy"),
+    },
+    "Updater.apk": {
         "brand_name": brand,
         "header_build_version": const(f"{NAME} {VERSION} {CODENAME}"),
-        "list_build_version": based,
-        "list_build_version_date": based,
+        "list_build_version": const(f"{NAME} {VERSION}"),
+        "list_build_version_date": const(f"{NAME} {VERSION} - %2$s"),
         "header_download_url": const("github.com/vHydraLabs/aetherKernel"),
         "menu_downloads_url": const(f"{REPO}/releases"),
         "menu_changelog_url": const(f"{REPO}/releases"),
         "report_issue_url": const(f"{REPO}/issues"),
+        "blocked_update_info_url": const(f"{DOCS}#updates"),
         "updater_server_url": const(OTA_URL),
-    }),
-    "lineageparts": ("LineageParts.apk", "org.lineageos.lineageparts", {
+    },
+    "LineageParts.apk": {
         "lineageparts_title": brand,
-    }),
+        "egg_title": brand,
+        "privacy_settings_category": brand,
+        "trust_feature_security_patches_explain": brand,
+        "anonymous_statistics_title": text("Anonymous statistics", "Estadísticas anónimas"),
+        "anonymous_statistics_summary": text(
+            "Send anonymous install statistics to the project aetherOS is based on",
+            "Enviar estadísticas anónimas de instalación al proyecto en el que se basa aetherOS"),
+        "anonymous_statistics_warning": text(UPSTREAM_STATS_EN, UPSTREAM_STATS_ES),
+    },
+    "Settings.apk": {"lineagelicense_title": brand},
+    "AdvancedDisplay.apk": {"mdnie_scenario_ui": brand},
+    "LineageSettingsProvider.apk": {"app_name": brand},
+    "Dialer.apk": {"helplines_contact_url": const("github.com/vHydraLabs/aetherKernel")},
+    "Launcher3QuickStep.apk": {"lineageos_app_name": const("aether Launcher")},
+}
+
+# Overlay package suffix per target APK.
+SHORT = {
+    "platform-res.apk": "platform", "LineageSetupWizard.apk": "setupwizard", "Updater.apk": "updater",
+    "LineageParts.apk": "lineageparts", "Settings.apk": "settings", "AdvancedDisplay.apk": "advanceddisplay",
+    "LineageSettingsProvider.apk": "lineagesettings", "Dialer.apk": "dialer",
+    "Launcher3QuickStep.apk": "launchername", "Twelve.apk": "twelve", "framework-res.apk": "android",
 }
 
 PSEUDO = re.compile(r"(^|-)(en-rXA|ar-rXB|en-rXC)(-|$)")   # developer pseudo-locales
+LEFTOVER = re.compile(r"lineage|لینیِج", re.I)
 
 
 def run(*cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout
 
 
-def dump_strings(aapt2, apk):
-    """{name: {config: value}} for plain (unstyled) strings."""
-    out, cur = {}, None
-    for line in run(aapt2, "dump", "resources", apk).splitlines():
-        m = re.match(r"\s+resource 0x[0-9a-f]+ string/(\S+)$", line)
-        if m:
-            cur = out.setdefault(m.group(1), {})
-            continue
-        if re.match(r"\s+resource ", line):
-            cur = None
-            continue
-        m = re.match(r'\s+\(([^)]*)\) "(.*)"$', line)
-        if cur is not None and m:
-            cur[m.group(1)] = m.group(2)
-    return out
+class Apk:
+    """Resources of one APK, from aapt2 dump: {type/name: {config: value}} (value: text or file)."""
+
+    def __init__(self, aapt2, path):
+        self.path = path
+        self.res = {}
+        cur = last = None
+        for line in run(aapt2, "dump", "resources", path).splitlines():
+            m = re.match(r"\s+resource 0x[0-9a-f]+ (\S+)$", line)
+            if m:
+                cur = self.res.setdefault(m.group(1), {})
+                last = None
+                continue
+            if re.match(r"\s*(Package|type) ", line):
+                cur = last = None
+                continue
+            m = re.match(r"      \(([A-Za-z0-9+_-]*)\) (.*)$", line)
+            if cur is not None and m:
+                last = m.group(1)
+                cur[last] = m.group(2)
+            elif cur is not None and last is not None:
+                # A line break inside a string value: aapt2 prints the rest on the
+                # next lines, indented like the value lines (6 spaces).
+                cur[last] += "\n" + (line[6:] if line.startswith("      ") else line)
+        man = run(aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", path)
+        m = re.search(r'package="([^"]+)"', man)
+        self.package = m.group(1) if m else None
+        m = re.search(r'targetPackage\(0x[0-9a-f]+\)="([^"]+)"', man)
+        self.target = m.group(1) if m else None
+        m = re.search(r"priority\(0x[0-9a-f]+\)=(-?\d+)", man)
+        self.priority = int(m.group(1)) if m else 0
+
+    def string(self, name):
+        """{config: plain text} of string/name (styled strings give their text)."""
+        out = {}
+        for cfg, v in self.res.get("string/" + name, {}).items():
+            m = re.match(r'(?:\(styled string\) )?"(.*)"(?: [a-z]+:\d+,\d+)*$', v, re.S)
+            if m:
+                out[cfg] = m.group(1)
+        return out
+
+
+class Rom:
+    def __init__(self, aapt2, apks_dir, overlays_dir):
+        self.aapt2 = aapt2
+        self.apks = {f: Apk(aapt2, os.path.join(apks_dir, f)) for f in sorted(os.listdir(apks_dir))
+                     if f.endswith(".apk")}
+        self.overlays = []          # (rank, Apk)
+        for part in os.listdir(overlays_dir):
+            if part not in PARTITIONS:
+                sys.exit(f"{overlays_dir}/{part}: not a partition name")
+            for dp, _, fn in os.walk(os.path.join(overlays_dir, part)):
+                for f in fn:
+                    if f.endswith(".apk"):
+                        a = Apk(aapt2, os.path.join(dp, f))
+                        self.overlays.append(((PARTITIONS.index(part), a.priority), a))
+        self.overlays.sort(key=lambda x: x[0])
+        self.ours = (PARTITIONS.index(PARTITION), PRIORITY)
+
+    def layers(self, apk_file, res):
+        """Target, then ROM overlays below ours that define res, in order. Stop on one above ours."""
+        t = self.apks[apk_file]
+        out = [t]
+        for rank, o in self.overlays:
+            if o.target != t.package or res not in o.res:
+                continue
+            if rank >= self.ours:
+                sys.exit(f"{os.path.basename(o.path)} (rank {rank}) outranks aetherOS' overlays "
+                         f"and defines {t.package}:{res}")
+            out.append(o)
+        return out
+
+    def strings(self, apk_file, name):
+        vals = {}
+        for a in self.layers(apk_file, "string/" + name):
+            vals.update(a.string(name))
+        return vals
+
+    def configs(self, apk_file, res):
+        cfgs = set()
+        for a in self.layers(apk_file, res):
+            cfgs |= set(a.res.get(res, {}))
+        return cfgs
 
 
 def escape(v):
@@ -111,123 +245,206 @@ def escape(v):
     return v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def manifest(pkg, target, priority=10):
+def manifest(pkg, target):
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{pkg}" android:versionCode="{VERSION}" android:versionName="{VERSION}">
     <application android:hasCode="false" />
-    <overlay android:targetPackage="{target}" android:isStatic="true" android:priority="{priority}" />
+    <overlay android:targetPackage="{target}" android:isStatic="true" android:priority="{PRIORITY}" />
 </manifest>
 """
 
 
-def link(bt, jar, key, cert, src, out_apk):
-    aapt2 = os.path.join(bt, "aapt2")
+def res_dir(kind, cfg):
+    return kind + (f"-{cfg}" if cfg else "")
+
+
+def link(o, src, out_apk):
+    aapt2 = os.path.join(o.build_tools, "aapt2")
     tmp = out_apk + ".d"
     os.makedirs(tmp, exist_ok=True)
     run(aapt2, "compile", "--dir", os.path.join(src, "res"), "-o", f"{tmp}/res.zip")
-    run(aapt2, "link", "-o", f"{tmp}/unsigned.apk", "-I", jar,
+    run(aapt2, "link", "-o", f"{tmp}/unsigned.apk", "-I", o.android_jar,
         "--manifest", os.path.join(src, "AndroidManifest.xml"),
-        "--min-sdk-version", "29", "--target-sdk-version", "37", "-0", "arsc",
+        "--min-sdk-version", "29", "--target-sdk-version", "37", "-0", "arsc", "-0", "json",
         f"{tmp}/res.zip")
-    run(os.path.join(bt, "zipalign"), "-f", "-p", "4", f"{tmp}/unsigned.apk", f"{tmp}/aligned.apk")
-    run(os.path.join(bt, "apksigner"), "sign", "--key", key, "--cert", cert, "--v4-signing-enabled", "false",
-        "--out", out_apk, f"{tmp}/aligned.apk")
+    run(os.path.join(o.build_tools, "zipalign"), "-f", "-p", "4", f"{tmp}/unsigned.apk", f"{tmp}/aligned.apk")
+    run(os.path.join(o.build_tools, "apksigner"), "sign", "--key", o.key, "--cert", o.cert,
+        "--v4-signing-enabled", "false", "--out", out_apk, f"{tmp}/aligned.apk")
     shutil.rmtree(tmp)
+
+
+def write(path, content, mode="w"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, mode, **({"encoding": "utf-8"} if mode == "w" else {})) as f:
+        f.write(content)
+
+
+def vector(w, h, vw, vh, paths, tint=None):
+    t = f'\n    android:tint="{tint}"' if tint else ""
+    body = "".join(f'    <path android:fillColor="{c}"\n        android:pathData="{d}" />\n' for c, d in paths)
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            f'    android:width="{w}dp" android:height="{h}dp"\n'
+            f'    android:viewportWidth="{vw}" android:viewportHeight="{vh}"{t}>\n{body}</vector>\n')
+
+
+def mark_path(box):
+    """MARK fitted to box=(x0, y0, x1, y1)."""
+    xs, ys = [p[0] for p in MARK], [p[1] for p in MARK]
+    s = min((box[2] - box[0]) / (max(xs) - min(xs)), (box[3] - box[1]) / (max(ys) - min(ys)))
+    ox = box[0] + ((box[2] - box[0]) - (max(xs) - min(xs)) * s) / 2
+    oy = box[1] + ((box[3] - box[1]) - (max(ys) - min(ys)) * s) / 2
+    pts = [(ox + (x - min(xs)) * s, oy + (y - min(ys)) * s) for x, y in MARK]
+    return "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in pts) + " Z"
 
 
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("apks", "wallpaper", "out", "key", "cert", "build-tools", "android-jar"):
+    for a in ("apks", "rom-overlays", "wallpaper", "font", "out", "key", "cert", "build-tools", "android-jar"):
         ap.add_argument("--" + a, required=True)
     o = ap.parse_args()
     aapt2 = os.path.join(o.build_tools, "aapt2")
     os.makedirs(o.out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="aetheros-rro-")
+    rom = Rom(aapt2, o.apks, o.rom_overlays)
     report = []
+    # files[apk] = {relative res path: (bytes or str)}; strings[apk] = {config: {name: value}}
+    files, want = {}, {}
 
-    for short, (apk, target, rules) in SPEC.items():
-        strings = dump_strings(aapt2, os.path.join(o.apks, apk))
-        want = {}                                    # config -> {name: value}
+    for apk, rules in STRINGS.items():
+        if apk not in rom.apks:
+            sys.exit(f"{apk} missing from {o.apks}")
         for name, rule in rules.items():
-            if name not in strings:
-                sys.exit(f"{target}: string/{name} not found: is this the right build?")
-            done = skipped = 0
-            for cfg, val in strings[name].items():
+            vals = rom.strings(apk, name)
+            if not vals:
+                sys.exit(f"{apk}: string/{name} not found: is this the right build?")
+            missing = rom.configs(apk, "string/" + name) - set(vals)
+            if missing:
+                sys.exit(f"{apk}: string/{name}: could not read the value of {sorted(missing)}")
+            n = 0
+            for cfg, val in vals.items():
                 if PSEUDO.search(cfg):
                     continue
-                new = rule(val)
-                if new is None:
-                    skipped += 1
-                    report.append(f"  kept {target} {name} ({cfg}): {val!r}")
-                    continue
-                want.setdefault(cfg, {})[name] = new
-                done += 1
-            report.append(f"{target:28s} {name:26s} {done:3d} locales" + (f", {skipped} kept" if skipped else ""))
+                new = rule(cfg, val)
+                if LEFTOVER.search(new) and not new.startswith("https://"):
+                    sys.exit(f"{apk}: {name} ({cfg or 'default'}) would still read {new!r}")
+                want.setdefault(apk, {}).setdefault(cfg, {})[name] = new
+                n += 1
+            report.append(f"{rom.apks[apk].package:30s} string/{name:34s} {n:3d} configs")
+
+    def add_file(apk, res, rel_name, content, kinds=None):
+        """Put content at every config of res (e.g. drawable/logo), in the target's res kind."""
+        kind = res.split("/")[0]
+        cfgs = rom.configs(apk, res)
+        if not cfgs:
+            sys.exit(f"{apk}: {res} not found: is this the right build?")
+        for cfg in sorted(cfgs):
+            files.setdefault(apk, {})[f"{res_dir(kind, cfg)}/{rel_name}"] = content
+        report.append(f"{rom.apks[apk].package:30s} {res:41s} {', '.join(sorted(c or 'default' for c in cfgs))}")
+
+    # Default wallpaper, in every config LineageOS defines it in (incl. its xxhdpi etc.).
+    add_file("framework-res.apk", "drawable/default_wallpaper", "default_wallpaper.jpg",
+             open(o.wallpaper, "rb").read())
+
+    # Glass shade (see docs/AETHEROS.md, "Glass").
+    for night, (fg, bg_lstar) in {"": ("system_accent1_100", 98), "night": ("system_accent1_800", 4)}.items():
+        for res, color, alpha, lstar in (("color/shade_panel_fg_color", fg, GLASS["fg"], None),
+                                         ("color/shade_panel_bg_color", "system_neutral1_500", GLASS["bg"], bg_lstar)):
+            cfgs = rom.configs("framework-res.apk", res)
+            cfg = next((c for c in cfgs if (c.startswith("night") if night else not c)), None)
+            if cfg is None:
+                sys.exit(f"framework-res: {res} has no {night or 'default'} config ({cfgs})")
+            extra = f'\n          android:lStar="{lstar}"' if lstar is not None else ""
+            files.setdefault("framework-res.apk", {})[f"{res_dir('color', cfg)}/{res.split('/')[1]}.xml"] = (
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                f'    <item android:color="@android:color/{color}"{extra}\n          android:alpha="{alpha}" />\n'
+                '</selector>\n')
+    if rom.configs("framework-res.apk", "color/shade_panel_scrim_color") != {""}:
+        sys.exit("framework-res: shade_panel_scrim_color configs changed")
+    files["framework-res.apk"]["color/shade_panel_scrim_color.xml"] = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        f'    <item android:color="#ff404040"\n          android:alpha="{GLASS["scrim"]}" />\n</selector>\n')
+    report.append(f"android                        color/shade_panel_*  alpha fg {GLASS['fg']}, bg {GLASS['bg']}, scrim {GLASS['scrim']}")
+
+    # Logos: the "aether" wordmark (the font's own outlines) or the mark, in the same
+    # size and viewport as LineageOS' drawable, so layouts do not move.
+    word = Text(o.font, "aether")
+    on_theme = "?android:attr/textColorPrimary"
+    for apk, res, w, h, color, margin in (
+            ("LineageSetupWizard.apk", "drawable/logo", 512, 260, on_theme, 40),
+            ("Updater.apk", "drawable/lineage_mark_tight", 300, 120, "#ffffffff", 8),
+            ("LineageParts.apk", "drawable/logo_lineage", 512, 256, on_theme, 40)):
+        add_file(apk, res, res.split("/")[1] + ".xml",
+                 vector(w, h, w, h, [(color, path_data(word.fit((margin, margin, w - margin, h - margin))))]))
+    add_file("LineageParts.apk", "drawable/platlogo_lineage", "platlogo_lineage.xml",
+             vector(257, 256, 257, 256, [("#ffffffff", mark_path((48, 48, 209, 208)))]))
+    add_file("LineageParts.apk", "drawable/octo_bg_lineage", "octo_bg_lineage.xml",
+             '<?xml version="1.0" encoding="utf-8"?>\n'
+             '<shape xmlns:android="http://schemas.android.com/apk/res/android">\n'
+             '    <gradient android:startColor="#ff1c1c1e" android:endColor="#ff000000"\n'
+             '        android:angle="-90" android:type="linear" />\n</shape>\n')
+    add_file("platform-res.apk", "drawable/ic_launcher_lineageos", "ic_launcher_lineageos.xml",
+             vector(24, 24, 24, 24, [("?android:attr/colorAccent", mark_path((3, 3, 21, 21)))]))
+    add_file("Twelve.apk", "drawable/ic_lineage_library", "ic_lineage_library.xml",
+             vector(24, 24, 24, 24, [("@android:color/white", mark_path((3, 3, 21, 21)))], tint="#ff000000"))
+
+    # Setup wizard welcome animation (Lottie, played in a loop by the welcome screen).
+    import json
+    lottie = json.dumps(welcome_lottie.build(o.font), separators=(",", ":"))
+    add_file("LineageSetupWizard.apk", "raw/lottie_welcome", "lottie_welcome.json", lottie)
+
+    # Build one overlay per target.
+    built = []
+    for apk in sorted(set(want) | set(files)):
+        short = SHORT[apk]
         src = os.path.join(work, short)
-        for cfg, vals in want.items():
-            d = os.path.join(src, "res", "values" + (f"-{cfg}" if cfg else ""))
-            os.makedirs(d, exist_ok=True)
-            with open(os.path.join(d, "strings.xml"), "w", encoding="utf-8") as f:
-                f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n')
-                for n, v in sorted(vals.items()):
-                    f.write(f'    <string name="{n}">{escape(v)}</string>\n')
-                f.write("</resources>\n")
-        with open(os.path.join(src, "AndroidManifest.xml"), "w") as f:
-            f.write(manifest(f"dev.aetheros.overlay.{short}", target))
-        out_apk = os.path.join(o.out, f"AetherOS{short.capitalize()}Overlay.apk")
-        link(o.build_tools, o.android_jar, o.key, o.cert, src, out_apk)
-        # Read the overlay back: every value must be exactly what was meant.
-        got = dump_strings(aapt2, out_apk)
-        for cfg, vals in want.items():
+        for cfg, vals in want.get(apk, {}).items():
+            body = "".join(f'    <string name="{n}">{escape(v)}</string>\n' for n, v in sorted(vals.items()))
+            write(os.path.join(src, "res", res_dir("values", cfg), "strings.xml"),
+                  f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
+        for rel, content in files.get(apk, {}).items():
+            write(os.path.join(src, "res", rel), content, "wb" if isinstance(content, bytes) else "w")
+        write(os.path.join(src, "AndroidManifest.xml"),
+              manifest(f"dev.aetheros.overlay.{short}", rom.apks[apk].package))
+        out_apk = os.path.join(o.out, f"AetherOS{short[0].upper() + short[1:]}Overlay.apk")
+        link(o, src, out_apk)
+        built.append(out_apk)
+
+        # Read back: every string exactly as meant, every file in every config.
+        got = Apk(aapt2, out_apk)
+        for cfg, vals in want.get(apk, {}).items():
             for n, v in vals.items():
-                if got.get(n, {}).get(cfg) != v:
-                    sys.exit(f"{out_apk}: {n} ({cfg}) is {got.get(n, {}).get(cfg)!r}, expected {v!r}")
-
-    # Default wallpaper: framework drawable/default_wallpaper (LineageOS sets its own
-    # with a priority-1 overlay; this one has priority 10).
-    src = os.path.join(work, "wallpaper")
-    os.makedirs(os.path.join(src, "res", "drawable-nodpi"))
-    shutil.copy(o.wallpaper, os.path.join(src, "res", "drawable-nodpi", "default_wallpaper.jpg"))
-    with open(os.path.join(src, "AndroidManifest.xml"), "w") as f:
-        f.write(manifest("dev.aetheros.overlay.wallpaper", "android"))
-    link(o.build_tools, o.android_jar, o.key, o.cert, src, os.path.join(o.out, "AetherOSWallpaperOverlay.apk"))
-    report.append("android                      default_wallpaper            nodpi")
-
-    # Glass shade. SystemUI paints the notification shade / Quick Settings panel with
-    # ShadeColors.shadePanel(): shade_panel_fg over shade_panel_bg, over
-    # shade_panel_scrim, on top of SurfaceFlinger's real background blur (already on
-    # in this build: ro.surface_flinger.supports_background_blur=1,
-    # config_enableBlurExpansion=true). Lower alphas let more of the blurred content
-    # through: total panel opacity goes from about 72 % to about 55 %. Colours and
-    # lStar stay LineageOS' own; the blur radius is unchanged (no extra GPU cost).
-    src = os.path.join(work, "glass")
-    files = {}
-    for night, (fg, bg_lstar) in {"": ("system_accent1_100", 98), "-night": ("system_accent1_800", 4)}.items():
-        files[f"color{night}/shade_panel_fg_color.xml"] = (fg, GLASS["fg"], None)
-        files[f"color{night}/shade_panel_bg_color.xml"] = ("system_neutral1_500", GLASS["bg"], bg_lstar)
-    files["color/shade_panel_scrim_color.xml"] = ("#ff404040", GLASS["scrim"], None)
-    for rel, (color, alpha, lstar) in files.items():
-        os.makedirs(os.path.join(src, "res", os.path.dirname(rel)), exist_ok=True)
-        ref = color if color.startswith("#") else f"@android:color/{color}"
-        extra = f'\n          android:lStar="{lstar}"' if lstar is not None else ""
-        with open(os.path.join(src, "res", rel), "w") as f:
-            f.write('<?xml version="1.0" encoding="utf-8"?>\n'
-                    '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                    f'    <item android:color="{ref}"{extra}\n          android:alpha="{alpha}" />\n'
-                    '</selector>\n')
-    with open(os.path.join(src, "AndroidManifest.xml"), "w") as f:
-        f.write(manifest("dev.aetheros.overlay.glass", "android"))
-    out_apk = os.path.join(o.out, "AetherOSGlassOverlay.apk")
-    link(o.build_tools, o.android_jar, o.key, o.cert, src, out_apk)
-    for rel, (color, alpha, lstar) in files.items():
-        tree = run(aapt2, "dump", "xmltree", "--file", "res/" + rel.replace("-night/", "-night-v8/"), out_apk)
-        if f"alpha(0x0101031f)={alpha}" not in tree or (lstar is not None and f"lStar(0x01010647)={lstar}" not in tree):
-            sys.exit(f"{out_apk}: res/{rel} does not read back as written:\n{tree}")
-    report.append(f"android                      shade_panel_*                alpha fg {GLASS['fg']}, bg {GLASS['bg']}, scrim {GLASS['scrim']}")
+                if got.string(n).get(cfg) != v:
+                    sys.exit(f"{out_apk}: {n} ({cfg}) is {got.string(n).get(cfg)!r}, expected {v!r}")
+        for rel in files.get(apk, {}):
+            kind_cfg, fname = rel.split("/")
+            kind, _, cfg = kind_cfg.partition("-")
+            res = f"{kind}/{os.path.splitext(fname)[0]}"
+            gcfgs = {re.sub(r"-v\d+$", "", c) for c in got.res.get(res, {})}
+            if cfg not in gcfgs and not any(c.startswith(cfg) for c in gcfgs):
+                sys.exit(f"{out_apk}: {res} has no {cfg or 'default'} config ({sorted(gcfgs)})")
+        if got.target != rom.apks[apk].package:
+            sys.exit(f"{out_apk}: targets {got.target}")
+        if apk == "LineageSetupWizard.apk":
+            data = subprocess.run(["unzip", "-p", out_apk, "res/raw/lottie_welcome.json"],
+                                  capture_output=True, check=True).stdout.decode()
+            if data != lottie:
+                sys.exit(f"{out_apk}: lottie_welcome.json does not read back")
+        wall = files.get(apk, {})
+        for rel, content in wall.items():
+            if isinstance(content, bytes):
+                path = next(p for p in subprocess.run(["unzip", "-Z1", out_apk], capture_output=True, text=True,
+                                                     check=True).stdout.split()
+                            if p.endswith("/" + rel.split("/")[1]) and p.split("/")[1].startswith(rel.split("/")[0]))
+                if subprocess.run(["unzip", "-p", out_apk, path], capture_output=True, check=True).stdout != content:
+                    sys.exit(f"{out_apk}: {path} does not read back")
 
     shutil.rmtree(work)
     print("\n".join(report))
+    print("\n".join(os.path.basename(b) for b in built))
 
 
 if __name__ == "__main__":
