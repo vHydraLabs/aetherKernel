@@ -2,6 +2,11 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Next build
+- The aetherOS sounds of build 1826 are removed: LineageOS' default ringtone,
+  notification and alarm sounds are back. Phones that picked one of them fall
+  back to the default sound.
+
 ### Build 20261230-1826
 - Setup wizard: pure black background in dark mode (AMOLED); the greetings
   move slower (about 2 s each, 20.5 s loop instead of 11.7 s).

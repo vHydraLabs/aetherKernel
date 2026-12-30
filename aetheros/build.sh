@@ -260,11 +260,9 @@ python3 -I "$A/tools/set_props.py" "$W/build.prop" \
   "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE" \
   "ro.lineagelegal.url=https://github.com/$REPO/blob/ccr-91b90d30-rh3imx/docs/AETHEROS.md#legal-and-privacy" \
   "+ro.init.shutdown_animation=true" \
-  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE" \
-  "ro.config.ringtone=Copacabana.ogg" "ro.config.notification_sound=Arpoador.ogg" \
-  "ro.config.alarm_alert=Amanhecer.ogg"
+  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
 echo "based on LineageOS $lineage"
-grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date|^ro.config.(ringtone|notification_sound|alarm_alert)" "$W/build.prop"
+grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date" "$W/build.prop"
 put product "$W/build.prop" /etc/build.prop
 put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip
@@ -278,11 +276,6 @@ debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || 
 python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
 put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
 for f in InterVariable.ttf InterVariable-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
-# Default sounds (aetheros/sounds/gen_sounds.py), next to LineageOS' own.
-for f in ringtones/Copacabana notifications/Arpoador alarms/Amanhecer; do
-  debugfs -R "stat /media/audio/$f.ogg" "$W/product.img" 2>&1 | grep -q "File not found" || die "/media/audio/$f.ogg already exists"
-  put product "$A/sounds/media/$f.ogg" "/media/audio/$f.ogg"
-done
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 close_part product
