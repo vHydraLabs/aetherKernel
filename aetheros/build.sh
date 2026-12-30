@@ -260,15 +260,29 @@ python3 -I "$A/tools/set_props.py" "$W/build.prop" \
   "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE" \
   "ro.lineagelegal.url=https://github.com/$REPO/blob/ccr-91b90d30-rh3imx/docs/AETHEROS.md#legal-and-privacy" \
   "+ro.init.shutdown_animation=true" \
-  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
+  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE" \
+  "ro.config.ringtone=Copacabana.ogg" "ro.config.notification_sound=Arpoador.ogg" \
+  "ro.config.alarm_alert=Amanhecer.ogg"
 echo "based on LineageOS $lineage"
-grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date" "$W/build.prop"
+grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date|^ro.config.(ringtone|notification_sound|alarm_alert)" "$W/build.prop"
 put product "$W/build.prop" /etc/build.prop
 put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip
 # Played by init at power off / reboot when ro.init.shutdown_animation is true.
 put product "$W/assets/shutdownanimation.zip" /media/shutdownanimation.zip
 for o in "$W"/overlays/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
+# System font: Inter. LineageOS' Google Sans Flex families and sans-serif, all in
+# Inter (aetheros/fonts/gen_fonts.py). Android reads this file at every boot.
+debugfs -R "cat /etc/fonts_customization.xml" "$W/product.img" > "$W/fonts_customization-lineage.xml" 2>/dev/null
+debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || die "product has no /fonts"
+python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
+put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
+for f in InterVariable.ttf InterVariable-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+# Default sounds (aetheros/sounds/gen_sounds.py), next to LineageOS' own.
+for f in ringtones/Copacabana notifications/Arpoador alarms/Amanhecer; do
+  debugfs -R "stat /media/audio/$f.ogg" "$W/product.img" 2>&1 | grep -q "File not found" || die "/media/audio/$f.ogg already exists"
+  put product "$A/sounds/media/$f.ogg" "/media/audio/$f.ogg"
+done
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 close_part product

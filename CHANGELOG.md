@@ -2,9 +2,13 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
-### Next build
+### Build 20261230-1826
 - Setup wizard: pure black background in dark mode (AMOLED); the greetings
   move slower (about 2 s each, 20.5 s loop instead of 11.7 s).
+- System font: Inter everywhere (Settings, notifications, Quick Settings,
+  clock and apps' default text) instead of Google Sans Flex and Roboto.
+- New default sounds made for aetherOS: Copacabana (ringtone), Arpoador
+  (notification), Amanhecer (alarm). LineageOS' sounds remain selectable.
 
 ### Build 20261230-1757
 - App icons are rounded squares (a superellipse, like iOS) instead of
