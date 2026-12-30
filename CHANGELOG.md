@@ -1,5 +1,13 @@
 # Changelog
 
+## aetherOS 27 – Río de Janeiro (2026-12-30, not yet booted on a phone)
+
+- `aetheros/build.sh` turns the official LineageOS 24 nightly for r8q into
+  aetherOS: names in every language, "aether" boot animation, Copacabana
+  wallpaper, Aether Kernel Manager as a system app, aetherKernel in boot.
+  See docs/AETHEROS.md. The resulting zip is not published here (it carries
+  Samsung's vendor blobs); build it from LineageOS' own download.
+
 ## 27.0 – Rio de Janeiro (2026-12-29)
 
 First release.

@@ -12,3 +12,6 @@ app/AetherKernelManager/keystore.properties
 .idea/
 # local baseline build, not a release artifact
 dist/Image-stock-baseline
+# aetherOS: build output and the overlay signing key (never commit keys)
+out/
+aetheros/keys/

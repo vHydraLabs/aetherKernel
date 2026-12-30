@@ -1,11 +1,54 @@
-# aetherOS 27.0 – Rio de Janeiro (design)
+# aetherOS 27 – Río de Janeiro
 
 aetherOS is the official LineageOS 24 build for the Galaxy S20 FE (SM-G780G,
 `r8q`), unpacked, rebranded and repacked. Nothing is compiled from Android
 source: every change is a file, a system property, a resource overlay (RRO) or
-an app placed in the existing images. Status: design, researched against the
-`lineage-24.0` sources; the repack scripts are written once the official zip is
-in hand (its exact layout is the last thing to confirm).
+an app placed in the existing images. Status: built and checked image by
+image from lineage-24.0-20261226; **not yet booted on a phone**.
+
+## Building
+
+```sh
+aetheros/build.sh --date 20261226        # downloads that nightly from download.lineageos.org
+aetheros/build.sh --zip lineage-24.0-20261226-nightly-r8q-signed.zip
+```
+
+Linux only (debugfs, e2fsck, brotli, python3, java, the Android SDK with
+build-tools 37). About a minute. Output: `out/aetheros/aetherOS-27-RioDeJaneiro-<date>-r8q.zip`
+and its `.sha256`. The overlay signing key is created in `aetheros/keys/`
+(git-ignored) on the first run; keep it for later builds.
+
+The zip is never committed or published from this repository: it contains
+LineageOS' vendor image with Samsung's proprietary blobs. Anyone builds their
+own from the official LineageOS download.
+
+What the script checks before it writes the zip, and stops on otherwise:
+the download's SHA-256 against LineageOS' API; that the build is LineageOS 24
+for r8q; that every overlay string reads back exactly as meant; e2fsck with no
+findings; every new file reads back byte for byte with its SELinux label; the
+product transfer list rebuilds the same image; boot.img reads back with our
+kernel and DTB and LineageOS' ramdisk, command line and header.
+
+## Installing (TWRP or Lineage Recovery)
+
+1. Firmware: Android 13 based bootloader or newer (the installer checks).
+2. Coming from One UI or UN1CA: back up, then **Format Data** (encryption differs).
+3. Flash `aetherOS-27-RioDeJaneiro-<date>-r8q.zip`. Lineage Recovery says the
+   signature does not verify (it is no longer LineageOS' signature): choose
+   *Yes* to install anyway. TWRP does not check signatures.
+4. Optional: flash Magisk for root, which Aether Kernel Manager needs to change
+   kernel settings.
+5. Reboot. The first boot takes a few minutes.
+
+Going back: flash the official LineageOS zip of the same date (same data, no
+format needed), or any other ROM with a format.
+
+## Updates
+
+The Updater asks `aetheros/ota/r8q.json` in this repository (branch
+`ccr-91b90d30-rh3imx`), which is an empty list: no aetherOS OTA is offered,
+and the LineageOS nightlies are not offered either, since they would remove
+aetherOS. Security updates come as a new aetherOS build from a newer nightly.
 
 ## What the base looks like (lineage-24.0 sources)
 
@@ -36,7 +79,7 @@ tree's `rro_overlays` use. None of the target packages below declares
 | Updater name, header, list entries | `Updater` `brand_name`, `header_build_version`, `list_build_version*` | RRO |
 | Updater server | `Updater` `updater_server_url` = `https://download.lineageos.org/api/v2/devices/{device}/builds` | RRO → our JSON in the same API v2 format (GitHub Releases) |
 | Boot animation | `/product/media/bootanimation.zip`, `bootanimation-dark.zip` (`vendor/lineage/bootanimation`: stored zip, `desc.txt` "W H 60" + `part0..2`) | Replaced by `aetheros/bootanimation/gen_bootanimation.py`: "aether" in Inter Display Light (SIL OFL) with a highlight sweep, 1080x360 at 30 fps, loops until boot completes |
-| Wallpaper | framework `default_wallpaper` | RRO on `android`; Copacabana photo |
+| Wallpaper | framework `drawable/default_wallpaper` (LineageOS overlays it at priority 1) | `aetheros/wallpaper/gen_wallpaper.py` from `copacabana.jpg`: the photo across the middle, progressive blur to the edges; overlay at priority 10 |
 | Accent colour | Monet takes it from the wallpaper by default | Blue/teal from the photo; a fixed `#0A84FF` would need a first-boot secure setting |
 | Settings home entry "aetherOS" | Settings injects tiles (`com.android.settings.action.EXTRA_SETTINGS`, category `com.android.settings.category.ia.homepage`) from **system** apps only | Aether Kernel Manager in `/system_ext/priv-app` declares the tile |
 | Quick Settings profile tile | `TileService` in the app | App change |
@@ -64,8 +107,15 @@ A clean aetherOS install has no `su`. Two options for the app:
 
 ## Not changed
 
-Vendor and its blobs, firmware, thermal and voltage limits, SELinux enforcing,
-the recovery. The installer keeps the bootloader check.
+Vendor and its blobs, system, system_ext, odm, the ramdisk, firmware, thermal
+and voltage limits, SELinux enforcing, the recovery. dtbo: aetherKernel's is
+byte-identical to LineageOS' for this build, so it is kept (the script replaces
+it only if they differ). The installer keeps every LineageOS check.
+
+aetherKernel's los24 Image is built from the same kernel commit as this
+nightly's kernel (`9ac73d6d2`, android_kernel_samsung_sm8250 lineage-24.0),
+plus the two aetherKernel commits; the defconfig differs only in
+`CONFIG_AETHER_*`, BFQ and the version string.
 
 ## Confirmed on the real build (lineage-24.0-20261226-nightly-r8q-signed.zip)
 
@@ -97,7 +147,22 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 `aetheros/tools/sdat2img.py` rebuilds each image from its transfer list
 (checked: block counts match and a second run gives an identical image).
 
+## What the build changes (checked on the output zip)
+
+| Entry | Change |
+|---|---|
+| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (2 props), 5 overlays, both boot animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
+| `boot.img` | aetherKernel Image + DTB; AVB hash footer regenerated with LineageOS' salt and props |
+| `updater-script` | 5 `ui_print` lines |
+| everything else | byte-identical to LineageOS' zip |
+
+About phone shows "aetherOS version: 27 Río de Janeiro (LineageOS
+24.0-20261226-NIGHTLY-r8q)"; the Updater header "aetherOS 27 Río de Janeiro".
+
 ## Still open
+
+- Booting it on a phone.
+- Settings homepage entry and Quick Settings tile for Aether Kernel Manager.
 
 - Zip signature: TWRP does not check it; Lineage Recovery shows "signature
   verification failed" and offers to install anyway. Own release keys and a
