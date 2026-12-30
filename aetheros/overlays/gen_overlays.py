@@ -387,14 +387,18 @@ def main():
              '    <gradient android:startColor="#ff1c1c1e" android:endColor="#ff000000"\n'
              '        android:angle="-90" android:type="linear" />\n</shape>\n')
     add_file("platform-res.apk", "drawable/ic_launcher_lineageos", "ic_launcher_lineageos.xml",
-             vector(24, 24, 24, 24, [("?android:attr/colorAccent", mark_path((3, 3, 21, 21)))]))
+             vector(24, 24, 24, 24, [(on_theme, mark_path((3, 3, 21, 21)))]))
     add_file("Twelve.apk", "drawable/ic_lineage_library", "ic_lineage_library.xml",
              vector(24, 24, 24, 24, [("@android:color/white", mark_path((3, 3, 21, 21)))], tint="#ff000000"))
 
     # Setup wizard welcome animation (Lottie, played in a loop by the welcome screen).
     import json
-    lottie = json.dumps(welcome_lottie.build(o.font), separators=(",", ":"))
-    add_file("LineageSetupWizard.apk", "raw/lottie_welcome", "lottie_welcome.json", lottie)
+    # Welcome animation: light-theme colours by default, white in night mode.
+    lottie = {"raw": json.dumps(welcome_lottie.build(o.font, dark=False), separators=(",", ":")),
+              "raw-night-v8": json.dumps(welcome_lottie.build(o.font, dark=True), separators=(",", ":"))}
+    add_file("LineageSetupWizard.apk", "raw/lottie_welcome", "lottie_welcome.json", lottie["raw"])
+    files["LineageSetupWizard.apk"]["raw-night/lottie_welcome.json"] = lottie["raw-night-v8"]
+    report.append("org.lineageos.setupwizard      raw/lottie_welcome                        night (white)")
 
     # Build one overlay per target.
     built = []
@@ -429,10 +433,11 @@ def main():
         if got.target != rom.apks[apk].package:
             sys.exit(f"{out_apk}: targets {got.target}")
         if apk == "LineageSetupWizard.apk":
-            data = subprocess.run(["unzip", "-p", out_apk, "res/raw/lottie_welcome.json"],
-                                  capture_output=True, check=True).stdout.decode()
-            if data != lottie:
-                sys.exit(f"{out_apk}: lottie_welcome.json does not read back")
+            for d, want_json in lottie.items():
+                data = subprocess.run(["unzip", "-p", out_apk, f"res/{d}/lottie_welcome.json"],
+                                      capture_output=True, check=True).stdout.decode()
+                if data != want_json:
+                    sys.exit(f"{out_apk}: {d}/lottie_welcome.json does not read back")
         wall = files.get(apk, {})
         for rel, content in wall.items():
             if isinstance(content, bytes):

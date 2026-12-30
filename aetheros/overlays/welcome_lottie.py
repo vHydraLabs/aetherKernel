@@ -23,11 +23,12 @@ WORDS = ["hola", "hello", "olá", "bonjour", "ciao", "hallo", "hej"]
 # Timing in frames (60 fps).
 ENTER, HOLD, EXIT, STEP = 27, 45, 21, 75          # words overlap by EXIT/2
 FINAL_ENTER, SHINE, FINAL_HOLD = 36, 84, 60
-# White words; "aether" in the boot animation's grey-white with a white light
-# sweeping across it. The setup wizard starts in the dark theme (LineageOS sets
-# config_defaultNightMode=2), where white reads.
-WHITE = [1.0, 1.0, 1.0, 1.0]
-BASE = [150 / 255, 156 / 255, 166 / 255, 1.0]
+# Dark theme (the setup wizard starts in it: LineageOS sets
+# config_defaultNightMode=2): white words, "aether" in the boot animation's
+# grey-white. Light theme: near-black words, dark grey "aether". A white light
+# sweeps across "aether" in both.
+COLORS = {True: ([1.0, 1.0, 1.0, 1.0], [150 / 255, 156 / 255, 166 / 255, 1.0]),
+          False: ([28 / 255, 28 / 255, 30 / 255, 1.0], [72 / 255, 76 / 255, 84 / 255, 1.0])}
 
 EASE_OUT = {"o": {"x": [0.16], "y": [1.0]}, "i": {"x": [0.3], "y": [1.0]}}   # settle
 EASE_IN = {"o": {"x": [0.55], "y": [0.0]}, "i": {"x": [0.8], "y": [0.6]}}
@@ -55,7 +56,7 @@ def fill(color):
     return {"ty": "fl", "nm": "fill", "o": static(100), "r": 1, "c": static(color)}
 
 
-def text_group(word, font, color=WHITE):
+def text_group(word, font, color):
     t = Text(font, word)
     contours = t.place(EM, W / 2, BASELINE)
     xs = [p[0] for c in contours for p, _, _ in c]
@@ -73,12 +74,13 @@ def layer(ind, name, shapes, ip, op, opacity, scale, pos, extra=None):
     return d
 
 
-def build(font):
+def build(font, dark=True):
+    words_color, base = COLORS[dark]
     layers, ind = [], 1
     t0 = 0
     word_layers = []
     for word in WORDS:
-        g, _ = text_group(word, font)
+        g, _ = text_group(word, font, words_color)
         a, b, c, d = t0, t0 + ENTER, t0 + ENTER + HOLD, t0 + ENTER + HOLD + EXIT
         word_layers.append(layer(
             0, word, [g], a, d + 1,
@@ -93,7 +95,7 @@ def build(font):
     b = a + FINAL_ENTER
     s0, s1 = b - 6, b - 6 + SHINE
     end = s1 + FINAL_HOLD
-    g, (x0, x1) = text_group("aether", font, BASE)
+    g, (x0, x1) = text_group("aether", font, base)
     fade = kf([(a, 0, EASE_OUT), (b, 100, LINEAR), (end - 18, 100, EASE_IN), (end, 0, LINEAR)])
     scale = kf([(a, [94, 94, 100], EASE_OUT), (b, [100, 100, 100], LINEAR)])
     pos = kf([(a, [W / 2, H / 2 + 10, 0], EASE_OUT), (b, [W / 2, H / 2, 0], LINEAR)])
@@ -122,8 +124,8 @@ def build(font):
 
 
 if __name__ == "__main__":
-    font, out = sys.argv[1:]
+    font, out = sys.argv[1:3]
     with open(out, "w") as f:
-        json.dump(build(font), f, separators=(",", ":"))
+        json.dump(build(font, dark="--light" not in sys.argv), f, separators=(",", ":"))
     d = json.load(open(out))
     print(f"{out}: {d['op'] / FR:.1f} s, {len(d['layers'])} layers, {os.path.getsize(out)} bytes")
