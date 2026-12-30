@@ -267,7 +267,9 @@ def link(o, src, out_apk):
     run(aapt2, "link", "-o", f"{tmp}/unsigned.apk", "-I", o.android_jar,
         "--manifest", os.path.join(src, "AndroidManifest.xml"),
         "--min-sdk-version", "29", "--target-sdk-version", "37", "-0", "arsc", "-0", "json",
-        f"{tmp}/res.zip")
+        # Keep a config whose value equals the default one: dropping it would let
+        # a lower layer's value for that config win.
+        "--no-resource-deduping", f"{tmp}/res.zip")
     run(os.path.join(o.build_tools, "zipalign"), "-f", "-p", "4", f"{tmp}/unsigned.apk", f"{tmp}/aligned.apk")
     run(os.path.join(o.build_tools, "apksigner"), "sign", "--key", o.key, "--cert", o.cert,
         "--v4-signing-enabled", "false", "--out", out_apk, f"{tmp}/aligned.apk")

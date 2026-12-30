@@ -171,6 +171,12 @@ python3 "$A/overlays/gen_overlays.py" --apks "$W/apks" --rom-overlays "$W/rom-ov
   --wallpaper "$W/assets/wallpaper.jpg" --font "$FONT" \
   --out "$W/overlays" --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" \
   --build-tools "$BT" --android-jar "$JAR"
+# Launcher: iOS-like open/close springs, icons 12 % bigger (see the module's docstring).
+python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickStep.apk" \
+  --rom-overlays "$W/rom-overlays" --out "$W/overlays" \
+  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
+n=$(ls "$W"/overlays/*.apk | wc -l)
+[ "$n" -eq 13 ] || die "expected 13 overlays, got $n"
 
 # Partition editing: open (strip the AVB footer), queue debugfs commands, close
 # (write, e2fsck, read back, hashtree footer with LineageOS' salt, transfer list,

@@ -2,6 +2,18 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Build 20261230-1708
+- Wallpaper: the aetherOS wallpaper is now the default on the phone (the first
+  build had it in one screen density only, and the phone used LineageOS' one).
+- No LineageOS name or logo on screen: texts in every language, logos redrawn
+  as "aether" or the aether mark, About phone shows "27 Río de Janeiro (build)".
+  The statistics option says plainly that it reports to LineageOS.
+- Animations: boot ends with "aether" turning white and fading out; a shutdown
+  and reboot animation; the setup wizard greets in seven languages, then shows
+  "aether" with a light sweeping across it. White and grey only.
+- Launcher: spring curves for opening and closing apps, icons 12 % bigger.
+- Not yet checked on the phone.
+
 Build 20261230-1600 boots on an SM-G780G (installed from TWRP after Format
 Data, coming from UN1CA). Features one by one are still being checked.
 
