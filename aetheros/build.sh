@@ -51,6 +51,7 @@ AVB_REV=50e708c56ad5c766b53a6401d18fb33d14cacdd4
 LABEL="u:object_r:system_file:s0"
 MTIME=20090101000000                      # 2009-01-01 (debugfs date format), as every file in LineageOS' images
 BUILD_TS=${AETHEROS_BUILD_TIME:-$(date +%s)}
+BUILD_DATE=$(LC_ALL=C date -u -d "@$BUILD_TS" '+%a %b %-d %H:%M:%S UTC %Y')
 BUILD_ID=$(date -u -d "@$BUILD_TS" +%Y%m%d-%H%M)
 
 die() { echo "aetheros: $*" >&2; exit 1; }
@@ -145,6 +146,12 @@ debugfs -R "rdump /overlay $W/rom-overlays/system_ext" "$W/system_ext.img" 2>/de
 mkdir -p "$W/vendor-fs"
 fsck.erofs --extract="$W/vendor-fs" "$W/vendor.img" >/dev/null
 cp -r "$W/vendor-fs/overlay/." "$W/rom-overlays/vendor/"
+# The Updater compares ro.build.date.utc. system and product set it (product is
+# loaded last and wins; both are changed below); system_ext and vendor must not.
+debugfs -R "cat /etc/build.prop" "$W/system_ext.img" 2>/dev/null | grep -q "^ro.build.date.utc=" &&
+  die "system_ext sets ro.build.date.utc: change it there too"
+grep -qs "^ro.build.date.utc=" "$W/vendor-fs/build.prop" "$W/vendor-fs/default.prop" &&
+  die "vendor sets ro.build.date.utc: change it there too"
 rm -rf "$W/vendor-fs" "$W/vendor.img" "$W/system_ext.img"
 n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
 [ "$n" -gt 40 ] || die "only $n ROM overlays found"
@@ -230,7 +237,7 @@ step "system: build time, OTA certificate"
 open_part system
 debugfs -R "cat /system/build.prop" "$W/system.img" > "$W/system-build.prop"
 python3 -I "$A/tools/set_props.py" "$W/system-build.prop" \
-  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$(LC_ALL=C date -u -d "@$BUILD_TS" '+%a %b %-d %H:%M:%S UTC %Y')"
+  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
 grep "^ro.build.date" "$W/system-build.prop"
 # otacerts.zip: aetherOS' release certificate, plus LineageOS' (so their official
 # zips still verify if imported by hand).
@@ -252,9 +259,10 @@ python3 -I "$A/tools/set_props.py" "$W/build.prop" \
   "ro.lineage.version=$VERSION $CODENAME ($BUILD_ID)" \
   "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE" \
   "ro.lineagelegal.url=https://github.com/$REPO/blob/ccr-91b90d30-rh3imx/docs/AETHEROS.md#legal-and-privacy" \
-  "+ro.init.shutdown_animation=true"
+  "+ro.init.shutdown_animation=true" \
+  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
 echo "based on LineageOS $lineage"
-grep -E "^ro.lineage|^ro.init.shutdown" "$W/build.prop"
+grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date" "$W/build.prop"
 put product "$W/build.prop" /etc/build.prop
 put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip

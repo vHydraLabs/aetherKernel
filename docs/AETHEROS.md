@@ -72,7 +72,8 @@ newer nightly.
 
 How a new build gets to the phone, as the Updater's code does it:
 1. The feed lists it with `datetime` newer than the phone's `ro.build.date.utc`
-   (aetherOS sets that to its own build time, so a new aetherOS on the same
+   (aetherOS sets that to its own build time in `/system/build.prop` and
+   `/product/etc/build.prop`: product is loaded last, so its value wins; so a new aetherOS on the same
    nightly is offered too), `type` "nightly" and `os_sdk_level` 37.
 2. The Updater downloads the release asset (GitHub answers with one redirect,
    which the downloader follows) and checks the SHA-256 and the signature with

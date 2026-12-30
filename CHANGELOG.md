@@ -2,7 +2,11 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
-### Build 20261230-1708
+### Build 20261230-1733
+- Updates: `ro.build.date.utc` is also set in `/product/etc/build.prop`, which
+  Android loads last. Builds 1600 and 1708 changed it only in `/system`, so the
+  phone kept LineageOS' date and the Updater listed builds that were already
+  installed. Phones on those builds: flash this one from TWRP or the Updater.
 - Wallpaper: the aetherOS wallpaper is now the default on the phone (the first
   build had it in one screen density only, and the phone used LineageOS' one).
 - No LineageOS name or logo on screen: texts in every language, logos redrawn
