@@ -13,6 +13,9 @@
   aetherSettings > AOD con sujeto; the subject is cut out on the phone (no
   network) and, with Always-on Display on, it is all the AOD shows besides
   the clock and notifications.
+- Hidden apps: aetherSettings > Ocultar apps sets a code; dial
+  *#*#<code>#*#* in the Phone app to see the hidden apps, hide more, or open
+  one (it hides again when the screen turns off). Needs root.
 - Root out of the box: the zip installs Magisk 31.1 (the latest stable,
   official and unmodified) after the system; the Magisk app installs itself
   at the first boot. Every aetherOS update installs it again. If Magisk fails

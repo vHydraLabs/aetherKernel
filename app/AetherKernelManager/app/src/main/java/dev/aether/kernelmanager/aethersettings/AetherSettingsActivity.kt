@@ -112,6 +112,7 @@ private fun AetherSettingsScreen(shell: RootShell) {
                 error?.let { Banner("No se pudo guardar: $it", Icons.Rounded.Info, c.red) }
             }
         }
+        HiddenAppsSection(shell)
         InsetGroup(header = "Pantalla de bloqueo") {
             item(inset = 58.dp) {
                 ListRow("Estilo de huella", icon = Icons.Rounded.Fingerprint, chevron = true, onClick = {
@@ -152,4 +153,59 @@ private fun FaceGroup(header: String, footer: String, faces: List<Face>, current
             Text("${face.label}: 12:45 · Ajustes", fontFamily = fam, fontSize = 20.sp, color = c.secondaryLabel)
         }
     }
+}
+
+/** Ocultar apps: set the code; the hidden apps open from the Phone app with *#*#code#*#*. */
+@Composable
+private fun HiddenAppsSection(shell: RootShell) {
+    val c = Ios.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(dev.aether.kernelmanager.hidden.HiddenApps.enabled(context)) }
+    var editing by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var justSet by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val H = dev.aether.kernelmanager.hidden.HiddenApps
+
+    InsetGroup(
+        header = "Privacidad",
+        footer = "Las apps ocultas no aparecen en el inicio. Para verlas y abrirlas, marcá *#*# + tu código + #*#* " +
+            "en la app Teléfono. Necesita root.",
+    ) {
+        item(inset = 20.dp) {
+            ListRow("Ocultar apps", value = if (enabled) "Activado" else "Desactivado", chevron = !editing,
+                enabled = !busy, onClick = { editing = !editing; error = null; code = "" })
+        }
+    }
+    if (editing) {
+        Text(if (enabled) "Nuevo código (de 4 a 10 números)" else "Elegí un código de 4 a 10 números",
+            style = Ios.type.footnote, color = c.secondaryLabel)
+        dev.aether.kernelmanager.ui.ios.SearchField(code, { v -> code = v.filter { it.isDigit() }.take(10) }, "Código")
+        PillButton(if (enabled) "Cambiar código" else "Activar", enabled = !busy && code.length >= 4,
+            modifier = Modifier.fillMaxWidth(), onClick = {
+                busy = true
+                scope.launch {
+                    val c2 = code
+                    error = withContext(Dispatchers.IO) { H.setCode(context, shell, c2) }
+                    if (error == null) { enabled = true; editing = false; justSet = c2; code = "" }
+                    busy = false
+                }
+            })
+        if (enabled) PillButton("Desactivar y mostrar todas", style = ButtonStyle.Glass, enabled = !busy,
+            modifier = Modifier.fillMaxWidth(), onClick = {
+                busy = true
+                scope.launch {
+                    error = withContext(Dispatchers.IO) { H.disable(context, shell) }
+                    if (error == null) { enabled = false; editing = false; justSet = null }
+                    busy = false
+                }
+            })
+    }
+    justSet?.let {
+        Banner("Listo. Para abrir las apps ocultas, marcá *#*#$it#*#* en Teléfono. No se vuelve a mostrar: anotalo.",
+            Icons.Rounded.Info)
+    }
+    error?.let { Banner(it, Icons.Rounded.Info, c.red) }
 }

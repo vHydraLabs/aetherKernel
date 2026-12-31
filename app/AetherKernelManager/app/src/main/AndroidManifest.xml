@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only for the opt-in "Apply at boot" feature. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- AOD subject wallpaper: lets a wallpaper stay on during Always-on Display.
          signature|preinstalled: granted because aetherOS preinstalls the app. -->
     <uses-permission android:name="android.permission.AMBIENT_WALLPAPER" />
+    <!-- Hidden apps: list every app, including hidden ones, to hide or open them. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
 
     <application
         android:name=".AetherApp"
@@ -73,6 +77,29 @@
             <meta-data android:name="android.service.wallpaper"
                 android:resource="@xml/aod_wallpaper" />
         </service>
+
+        <activity
+            android:name=".hidden.HiddenAppsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.aether.kernelmanager.hidden"
+            android:label="@string/hidden_title" />
+
+        <!-- *#*#<code>#*#* in the Phone app (any code; the receiver checks it). -->
+        <receiver
+            android:name=".hidden.SecretCodeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <data android:scheme="android_secret_code" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.telephony.action.SECRET_CODE" />
+                <data android:scheme="android_secret_code" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".boot.BootReceiver"
