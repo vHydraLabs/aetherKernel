@@ -142,8 +142,15 @@ Kotlin 2.2.21, Compose BOM 2026.12.00, Haze 1.7.1 (backdrop blur).
 cd app/AetherKernelManager
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew testDebugUnitTest assembleRelease
-# app/build/outputs/apk/release/app-release.apk
+# app/build/outputs/apk/release/app-release.apk            Aether Kernel Manager
+# settings/build/outputs/apk/release/settings-release.apk  aetherSettings (aetherOS only)
 ```
+
+The project has two apps: `app` (Aether Kernel Manager, the kernel) and
+`settings` (aetherSettings: fonts, hidden apps, fingerprint style, AOD with
+the subject, ONNX Runtime 1.32.0). Both compile `common/` (the iOS-style
+components, the theme and the root shell). aetherOS' `build.sh` takes them as
+`dist/AetherKernelManager-27.0.apk` and `dist/AetherSettings-27.0.apk`.
 
 Release signing: create `app/AetherKernelManager/keystore.properties`
 (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; never committed).

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- AOD subject wallpaper: lets a wallpaper stay on during Always-on Display.
+         signature|preinstalled: granted because aetherOS preinstalls the app. -->
+    <uses-permission android:name="android.permission.AMBIENT_WALLPAPER" />
+    <!-- Hidden apps: list every app, including hidden ones, to hide or open them. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- ONNX Runtime's library manifest asks for these; the app never goes online
+         (the subject cut-out runs on the phone). -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <!-- No launcher icon: aetherSettings opens from its entry on the Settings home page,
+         which Settings shows only for system apps (aetherOS installs it in /product/app). -->
+    <application
+        android:name=".SettingsApp"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_aether_settings"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Aether">
+
+        <activity
+            android:name=".aethersettings.AetherSettingsActivity"
+            android:exported="true"
+            android:label="@string/aether_settings_title">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/aether_settings_title" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/aether_settings_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_aether_settings" />
+        </activity>
+
+        <activity
+            android:name=".udfps.FingerprintStyleActivity"
+            android:exported="false"
+            android:label="@string/udfps_title" />
+
+        <!-- Also the wallpaper's settings activity (xml/aod_wallpaper), which the
+             wallpaper picker starts from another app. -->
+        <activity
+            android:name=".aod.AodActivity"
+            android:exported="true"
+            android:label="@string/aod_title" />
+
+        <service
+            android:name=".aod.SubjectWallpaperService"
+            android:exported="true"
+            android:label="@string/aod_title"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper"
+                android:resource="@xml/aod_wallpaper" />
+        </service>
+
+        <activity
+            android:name=".hidden.HiddenAppsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.aether.settings.hidden"
+            android:label="@string/hidden_title" />
+
+        <!-- *#*#<code>#*#* in the Phone app (any code; the receiver checks it). -->
+        <receiver
+            android:name=".hidden.SecretCodeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SECRET_CODE" />
+                <data android:scheme="android_secret_code" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.telephony.action.SECRET_CODE" />
+                <data android:scheme="android_secret_code" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

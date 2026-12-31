@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name" translatable="false">aetherSettings</string>
+    <string name="udfps_title">Estilo de huella</string>
+    <string name="aod_title">AOD con sujeto</string>
+    <string name="aod_summary">Una foto tuya en la pantalla de bloqueo; en la pantalla siempre encendida, solo su sujeto</string>
+    <string name="aether_settings_title" translatable="false">aetherSettings</string>
+    <string name="aether_settings_summary">Fuentes, ocultar apps, estilo de huella y AOD con sujeto</string>
+    <string name="hidden_title">Apps ocultas</string>
+</resources>

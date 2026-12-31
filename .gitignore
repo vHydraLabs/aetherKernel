@@ -5,6 +5,7 @@ app/AetherKernelManager/.gradle/
 app/AetherKernelManager/.kotlin/
 app/AetherKernelManager/build/
 app/AetherKernelManager/app/build/
+app/AetherKernelManager/settings/build/
 app/AetherKernelManager/local.properties
 app/AetherKernelManager/keystore.properties
 *.jks

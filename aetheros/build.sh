@@ -16,6 +16,8 @@
 #                                                glass shade (more see-through panel over the blur)
 #            /media/bootanimation{,-dark}.zip    "aether" boot animation
 #            /app/AetherKernelManager/           the kernel manager app, as a system app
+#            /app/AetherSettings/                aetherSettings (fonts, hidden apps, fingerprint
+#                                                style, AOD), on the Settings home page
 #   boot     kernel + DTB of aetherKernel 27.0 (los24 build, same kernel source commit as
 #            the LineageOS build; ramdisk and command line untouched)
 #   dtbo     replaced only if aetherKernel's differs from LineageOS'
@@ -43,6 +45,7 @@ DEVICE=r8q
 REPO=vHydraLabs/aetherKernel
 KERNEL_ZIP=$ROOT/dist/Aether-Kernel-27.0-RioDeJaneiro-SM-G780G.zip
 APK=$ROOT/dist/AetherKernelManager-27.0.apk
+SETTINGS_APK=$ROOT/dist/AetherSettings-27.0.apk
 OUT=$ROOT/out/aetheros
 WORK=${AETHEROS_WORK:-$ROOT/out/aetheros-work}
 KEYS=${AETHEROS_KEYS:-$A/keys}           # git-ignored; created on first run
@@ -80,6 +83,7 @@ while [ $# -gt 0 ]; do
     --date) DATE=$2; shift 2 ;;
     --kernel-zip) KERNEL_ZIP=$2; shift 2 ;;
     --apk) APK=$2; shift 2 ;;
+    --settings-apk) SETTINGS_APK=$2; shift 2 ;;
     -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
@@ -94,7 +98,7 @@ SDK=${ANDROID_HOME:-$(sed -n 's/^sdk.dir=//p' "$ROOT/app/AetherKernelManager/loc
 BT=$SDK/build-tools/37.0.0
 JAR=$(ls -d "$SDK"/platforms/android-37*/android.jar 2>/dev/null | tail -1)
 [ -x "$BT/aapt2" ] && [ -f "$JAR" ] || die "Android SDK build-tools 37.0.0 and platform 37 are needed (ANDROID_HOME)"
-for f in "$KERNEL_ZIP" "$APK" "$FONT" "$WALLPAPER_SRC"; do [ -f "$f" ] || die "missing $f"; done
+for f in "$KERNEL_ZIP" "$APK" "$SETTINGS_APK" "$FONT" "$WALLPAPER_SRC"; do [ -f "$f" ] || die "missing $f"; done
 
 [ -n "$WORK" ] && [ "$WORK" != / ] || die "bad work directory"
 rm -rf "$WORK"; mkdir -p "$WORK" "$OUT"
@@ -374,8 +378,16 @@ cat > "$W/preferred-home.xml" <<'XML'
 </preferred-activities>
 XML
 put product "$W/preferred-home.xml" /etc/preferred-apps/aetheros-home.xml
+# Two system apps: the kernel manager, and aetherSettings (no launcher icon; its
+# entry on the Settings home page, which Settings shows only for system apps).
+for a in "$APK:dev.aether.kernelmanager" "$SETTINGS_APK:dev.aether.settings"; do
+  pkg=$("$BT/aapt2" dump packagename "${a%%:*}")
+  [ "$pkg" = "${a#*:}" ] || die "${a%%:*} is $pkg, not ${a#*:}"
+done
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
+mkd product /app/AetherSettings
+put product "$SETTINGS_APK" /app/AetherSettings/AetherSettings.apk
 close_part product
 
 step "boot: aetherKernel"

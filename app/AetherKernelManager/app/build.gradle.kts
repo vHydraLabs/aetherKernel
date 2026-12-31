@@ -16,8 +16,6 @@ android {
         targetSdk = 36
         versionCode = 2700
         versionName = "27.0"
-        // The phone is arm64; ONNX Runtime ships native code for four ABIs.
-        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -49,7 +47,9 @@ android {
     }
     buildFeatures { compose = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    androidResources { noCompress += "onnx" }
+    // UI components, theme and root shell, shared with aetherSettings (../settings).
+    sourceSets["main"].kotlin.directories += "../common/src/main/java"
+    sourceSets["main"].res.directories += "../common/src/main/res"
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -65,7 +65,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.haze)
-    implementation(libs.onnxruntime.android)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
 }

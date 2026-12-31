@@ -3,6 +3,18 @@
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
 ### Next build
+- Fixed: aetherSettings, Estilo de huella and AOD con sujeto crashed the app
+  ("Unable to find explicit activity class"). Android kept the parsed
+  manifest of the previous Aether Kernel Manager, because every aetherOS
+  build carried LineageOS' system fingerprint; each build now has its own
+  (`ro.system.build.fingerprint` ends in `.aetheros.<build>`), so the first
+  boot after an update reads the apps again, as after any system update.
+- aetherSettings is its own app now (`dev.aether.settings`, a system app
+  with no launcher icon), opened from its entry on the Settings home page.
+  Aether Kernel Manager is only the kernel manager again (its System tab no
+  longer links fonts, fingerprint style or AOD) and is 2.4 MB instead of 43 MB.
+  Moving over: set the hidden-apps code again (the hidden apps stay hidden
+  until then) and choose the AOD photo again. Font choices are kept.
 - Fixed: updates from Settings > System > aetherOS updates failed in Lineage
   Recovery with *Error* (the recovery only accepted LineageOS' keys, and an
   automatic install cannot ask "install anyway"). The zip now flashes the

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AetherKernelManager"
 include(":app")
+include(":settings")
