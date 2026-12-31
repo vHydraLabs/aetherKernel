@@ -185,11 +185,13 @@ SHORT = {
 
 # Quick Settings tiles (SystemUI CommonTileDefaults, lineage-24.0): LineageOS draws
 # an off tile as a pill and an on tile as a 24 dp rounded rectangle, and morphs
-# between them. aetherOS: every tile a 24 dp rounded rectangle, every icon
-# background a circle, like the Control Center modules.
+# between them. aetherOS: round toggles in both states (the look of ColorOS 17's
+# control center, built from Android's own tiles): Compose clamps a corner to half
+# the side, so a wide tile is a pill and an icon-only tile a circle; every icon
+# background a circle.
 QS_TILE_DIMENS = {
-    "common_tile_default_active_tile_corner_radius": "24dp",
-    "common_tile_default_inactive_tile_corner_radius": "24dp",
+    "common_tile_default_active_tile_corner_radius": "50dp",
+    "common_tile_default_inactive_tile_corner_radius": "50dp",
     "common_tile_default_active_icon_corner_radius": "50dp",
     "common_tile_default_inactive_icon_corner_radius": "50dp",
 }
@@ -477,7 +479,7 @@ def main():
         body += f'    <dimen name="{n}">{v}</dimen>\n'
     files.setdefault("SystemUI.apk", {})["values/aetheros_dimens.xml"] = (
         f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
-    report.append("com.android.systemui           dimen/common_tile_default_*_radius        tiles 24dp, icons round")
+    report.append("com.android.systemui           dimen/common_tile_default_*_radius        round tiles and icons")
 
     # AMOLED dark mode in Settings and the apps that use SettingsLib's colours.
     fw_ids = {}

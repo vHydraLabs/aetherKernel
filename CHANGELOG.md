@@ -31,7 +31,9 @@
   aetherOS recovery: LineageOS' own recovery, which also accepts the aetherOS
   release key. This build has to be installed by hand once (sideload, *Yes*
   to "install anyway"); later updates install from Settings.
-- Quick Settings tiles: rounded rectangles on and off, round icon backgrounds.
+- Quick Settings: round toggles, on and off (wide tiles are pills, icon-only
+  tiles circles), like the look of ColorOS 17's control center; round icon
+  backgrounds.
 - AMOLED dark mode in Settings, LineageParts and Advanced display: the page
   backgrounds are pure black at night.
 
