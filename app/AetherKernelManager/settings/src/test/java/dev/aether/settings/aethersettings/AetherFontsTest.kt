@@ -29,6 +29,17 @@ class AetherFontsTest {
         assertFalse(s.contains("AetherClock.ttf\n"))
     }
 
+    @Test fun manropeSystemDotoClock() {
+        assertEquals(
+            listOf("m Manrope.ttf InterVariable.ttf", "m Manrope.ttf InterVariable-Italic.ttf", "m Doto.ttf AetherClock.ttf"),
+            mounts(Face.MANROPE, Face.DOTO),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun dotoIsNotASystemFont() { AetherFonts.script(Face.DOTO, Face.INTER) }
+
+    @Test(expected = IllegalArgumentException::class) fun manropeIsNotAClockFont() { AetherFonts.script(Face.INTER, Face.MANROPE) }
+
     /** A sample for a shell run (build/aether-fonts-sample.sh), outside the JVM. */
     @Test fun writeSample() {
         File("build").mkdirs()

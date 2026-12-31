@@ -99,9 +99,9 @@ private fun AetherSettingsScreen(shell: RootShell) {
                     Icons.Rounded.Info, c.orange)
             is AetherFonts.State.Ready -> {
                 FaceGroup("Fuente del reloj", "El reloj grande de la pantalla de bloqueo y de la pantalla siempre encendida.",
-                    listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER), s.clock, busy) { choose(s.system, it) }
+                    AetherFonts.CLOCK_FACES, s.clock, busy) { choose(s.system, it) }
                 FaceGroup("Fuente del sistema", "Menús, Ajustes y el texto de las apps que usan la fuente del sistema.",
-                    listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER), s.system, busy) { choose(it, s.clock) }
+                    AetherFonts.SYSTEM_FACES, s.system, busy) { choose(it, s.clock) }
                 if (booted != null && s != booted) {
                     Banner("Las fuentes cambian al reiniciar el teléfono.", Icons.Rounded.Info)
                     PillButton("Reiniciar ahora", style = ButtonStyle.Tinted, modifier = Modifier.fillMaxWidth(),

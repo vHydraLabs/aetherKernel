@@ -12,15 +12,23 @@ import dev.aether.kernelmanager.root.RootShell
  * and AOD clock asks for the latter by name) at AetherClock.ttf, a copy of
  * Inter. Android reads those files once, at boot. So a choice here is a root
  * boot script (post-fs-data.d, run by Magisk or KernelSU before zygote starts)
- * that bind-mounts Fraunces or Newsreader, also in /product/fonts, over them;
+ * that bind-mounts another face, also in /product/fonts, over them;
  * it takes effect at the next reboot. Choosing Inter for both removes the script.
+ * Manrope is for the system font only, Doto (dot matrix) for the clock only.
  */
 object AetherFonts {
     enum class Face(val key: String, val label: String, val regular: String?, val italic: String?) {
         INTER("inter", "Inter", null, null),
         FRAUNCES("fraunces", "Fraunces", "Fraunces.ttf", "Fraunces-Italic.ttf"),
         NEWSREADER("newsreader", "Newsreader", "Newsreader.ttf", "Newsreader-Italic.ttf"),
+        /** System only. No italic: italic text is shown upright. */
+        MANROPE("manrope", "Manrope", "Manrope.ttf", "Manrope.ttf"),
+        /** Clock only: dot matrix, its weight axis animated by the clock like Inter's. */
+        DOTO("doto", "Doto", "Doto.ttf", null),
     }
+
+    val SYSTEM_FACES = listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER, Face.MANROPE)
+    val CLOCK_FACES = listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER, Face.DOTO)
 
     const val FONTS = "/product/fonts"
     const val SCRIPT = "/data/adb/post-fs-data.d/aetheros-fonts.sh"
@@ -34,18 +42,20 @@ object AetherFonts {
     }
 
     fun read(shell: RootShell): State {
-        val r = shell.run("ls $FONTS/$CLOCK $FONTS/Fraunces.ttf $FONTS/Newsreader.ttf >/dev/null && echo AETHER; cat $SCRIPT 2>/dev/null")
+        val files = Face.entries.mapNotNull { it.regular }.distinct().joinToString(" ") { "$FONTS/$it" }
+        val r = shell.run("ls $FONTS/$CLOCK $files >/dev/null && echo AETHER; cat $SCRIPT 2>/dev/null")
         if (r.exitCode == -1) return State.NoRoot
         if (!r.output.lineSequence().any { it.trim() == "AETHER" }) return State.NotAetherOS
         val line = r.output.lineSequence().firstOrNull { it.startsWith(MARK) } ?: return State.Ready(Face.INTER, Face.INTER)
         val kv = line.removePrefix(MARK).trim().split(' ').mapNotNull {
             it.split('=').takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] }
         }.toMap()
-        fun face(k: String) = Face.entries.firstOrNull { it.key == kv[k] } ?: Face.INTER
-        return State.Ready(face("system"), face("clock"))
+        fun face(k: String, allowed: List<Face>) = allowed.firstOrNull { it.key == kv[k] } ?: Face.INTER
+        return State.Ready(face("system", SYSTEM_FACES), face("clock", CLOCK_FACES))
     }
 
     fun script(system: Face, clock: Face): String = buildString {
+        require(system in SYSTEM_FACES && clock in CLOCK_FACES)
         append("#!/system/bin/sh\n")
         append("$MARK system=${system.key} clock=${clock.key}\n")
         append("# aetherOS fonts, written by aetherSettings.\n")

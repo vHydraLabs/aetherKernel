@@ -341,7 +341,7 @@ debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || 
 python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
 put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
 for f in InterVariable.ttf InterVariable-Italic.ttf Fraunces.ttf Fraunces-Italic.ttf \
-         Newsreader.ttf Newsreader-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+         Newsreader.ttf Newsreader-Italic.ttf Manrope.ttf Doto.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
 # The lock screen/AOD clock's own file (Inter until a clock font is chosen in
 # Aether Kernel Manager > aetherSettings, which bind-mounts another over it at boot).
 put product "$A/fonts/InterVariable.ttf" /fonts/AetherClock.ttf

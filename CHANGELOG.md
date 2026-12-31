@@ -2,7 +2,9 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
-### Next build
+### Build 20261231-2027
+- Fonts in aetherSettings: Manrope for the system font, Doto (dot matrix,
+  round dots) for the lock screen clock. Both SIL Open Font License.
 - Removed: AOD con sujeto and the fingerprint icon styles. On the phone the
   AOD did not look as set up, and on the lock screen the photo showed small
   on a black background. After the update the lock screen goes back to the

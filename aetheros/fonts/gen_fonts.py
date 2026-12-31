@@ -27,8 +27,9 @@ import xml.etree.ElementTree as ET
 REGULAR, ITALIC = "InterVariable.ttf", "InterVariable-Italic.ttf"
 # The clock families (google-sans-clock, google-sans-flex-clock: the lock screen
 # and AOD clock) get their own file, a copy of Inter, so the clock font can be
-# chosen apart from the system font: Aether Kernel Manager bind-mounts Fraunces
-# or Newsreader over CLOCK (and over REGULAR/ITALIC) at boot, before zygote.
+# chosen apart from the system font: aetherSettings bind-mounts Fraunces,
+# Newsreader or Doto over CLOCK, and Fraunces, Newsreader or Manrope over
+# REGULAR/ITALIC, at boot, before zygote.
 CLOCK = "AetherClock.ttf"
 OPSZ = (14.0, 32.0)
 
