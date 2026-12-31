@@ -23,6 +23,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Fingerprint icon style. Also an entry in Settings > Display > Lock screen:
+             Settings shows such entries from system apps (aetherOS installs this app in
+             /product/app). -->
+        <activity
+            android:name=".udfps.FingerprintStyleActivity"
+            android:exported="true"
+            android:label="@string/udfps_title"
+            android:taskAffinity="dev.aether.kernelmanager.udfps">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/udfps_title" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/udfps_summary" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_udfps_style" />
+        </activity>
+
         <receiver
             android:name=".boot.BootReceiver"
             android:exported="true">

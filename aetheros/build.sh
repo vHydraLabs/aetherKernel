@@ -141,7 +141,7 @@ dumpf() {  # image path name
 dumpf system /system/framework/org.lineageos.platform-res.apk platform-res.apk
 dumpf system /system/framework/framework-res.apk framework-res.apk
 dumpf system /system/app/AdvancedDisplay/AdvancedDisplay.apk AdvancedDisplay.apk
-for a in LineageSetupWizard Updater LineageParts Settings LineageSettingsProvider Launcher3QuickStep; do
+for a in LineageSetupWizard Updater LineageParts Settings LineageSettingsProvider Launcher3QuickStep SystemUI; do
   dumpf system_ext /priv-app/$a/$a.apk $a.apk
 done
 dumpf product /priv-app/Dialer/Dialer.apk Dialer.apk
@@ -167,12 +167,13 @@ mkdir -p "$W/dl"
 [ -f "$W/dl/Lawnchair.apk" ] && echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet 2>/dev/null ||
   curl -fsSL -o "$W/dl/Lawnchair.apk" "$LAWNCHAIR_URL" || die "Lawnchair download failed"
 echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet || die "Lawnchair APK checksum differs"
-"$BT/apksigner" verify --print-certs "$W/dl/Lawnchair.apk" 2>/dev/null | grep -q "SHA-256 digest: $LAWNCHAIR_CERT_SHA256" \
-  || die "Lawnchair APK is not signed by Lawnchair's certificate"
+certs=$("$BT/apksigner" verify --print-certs "$W/dl/Lawnchair.apk" 2>/dev/null) || die "Lawnchair APK signature does not verify"
+grep -q "SHA-256 digest: $LAWNCHAIR_CERT_SHA256" <<< "$certs" || die "Lawnchair APK is not signed by Lawnchair's certificate"
 # Native libraries are loaded from the APK (extractNativeLibs=false, stored, aligned):
 # a preinstalled app gets no extracted lib/ folder.
-"$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/dl/Lawnchair.apk" | grep -q "extractNativeLibs(0x010104ea)=false" \
-  && "$BT/zipalign" -c -p 4 "$W/dl/Lawnchair.apk" || die "Lawnchair APK needs extracted native libraries"
+lawnchair_manifest=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/dl/Lawnchair.apk")
+grep -q "extractNativeLibs(0x010104ea)=false" <<< "$lawnchair_manifest" && "$BT/zipalign" -c -p 4 "$W/dl/Lawnchair.apk" \
+  || die "Lawnchair APK needs extracted native libraries"
 
 step "Keys"
 newkey() {  # name subject
@@ -201,6 +202,12 @@ python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickS
   --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
 n=$(ls "$W"/overlays/*.apk | wc -l)
 [ "$n" -eq 13 ] || die "expected 13 overlays, got $n"
+# Fingerprint icon styles: four switchable (non-static) SystemUI overlays, all off
+# until chosen in Settings > Display > Lock screen > Estilo de huella.
+rm -rf "$W/overlays-udfps"
+python3 "$A/udfps/gen_udfps.py" --systemui-apk "$W/apks/SystemUI.apk" --out "$W/overlays-udfps" \
+  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
+[ "$(ls "$W"/overlays-udfps/*.apk | wc -l)" -eq 4 ] || die "expected 4 fingerprint overlays"
 
 # Partition editing: open (strip the AVB footer), queue debugfs commands, close
 # (write, e2fsck, read back, hashtree footer with LineageOS' salt, transfer list,
@@ -285,7 +292,7 @@ put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip
 # Played by init at power off / reboot when ro.init.shutdown_animation is true.
 put product "$W/assets/shutdownanimation.zip" /media/shutdownanimation.zip
-for o in "$W"/overlays/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
+for o in "$W"/overlays/*.apk "$W"/overlays-udfps/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
 # System font: Inter. LineageOS' Google Sans Flex families and sans-serif, all in
 # Inter (aetheros/fonts/gen_fonts.py). Android reads this file at every boot.
 debugfs -R "cat /etc/fonts_customization.xml" "$W/product.img" > "$W/fonts_customization-lineage.xml" 2>/dev/null
@@ -295,6 +302,31 @@ put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
 for f in InterVariable.ttf InterVariable-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
 mkd product /app/Lawnchair
 put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk
+# Lawnchair as the default home app on a new install (or after Format Data):
+# PackageManager reads etc/preferred-apps of every system partition for a new
+# user, and at system ready passes the preferred home activity to RoleManager
+# (PreferredActivityHelper.updateDefaultHomeNotLocked). Both launchers have the
+# same HOME priority, so without this there is no default. A phone that already
+# has a home app keeps it.
+st=$(debugfs -R "stat /etc/preferred-apps" "$W/product.img" 2>&1 || true)
+if grep -q "File not found" <<< "$st"; then mkd product /etc/preferred-apps; fi
+grep -q '"app.lawnchair.LawnchairLauncher"' <<< "$lawnchair_manifest" \
+  || die "Lawnchair's home activity is not app.lawnchair.LawnchairLauncher"
+cat > "$W/preferred-home.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<!-- aetherOS: Lawnchair is the default home app. -->
+<preferred-activities>
+    <item name="app.lawnchair/app.lawnchair.LawnchairLauncher" match="100000" always="true" set="1">
+        <set name="app.lawnchair/app.lawnchair.LawnchairLauncher" />
+        <filter>
+            <action name="android.intent.action.MAIN" />
+            <cat name="android.intent.category.HOME" />
+            <cat name="android.intent.category.DEFAULT" />
+        </filter>
+    </item>
+</preferred-activities>
+XML
+put product "$W/preferred-home.xml" /etc/preferred-apps/aetheros-home.xml
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 close_part product

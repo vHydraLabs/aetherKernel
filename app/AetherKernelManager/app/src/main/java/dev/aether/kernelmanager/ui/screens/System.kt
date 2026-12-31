@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Storage
@@ -75,7 +76,21 @@ fun SystemScreen(
     onGlassTint: (Float) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Page("System", scroll) {
+        InsetGroup {
+            item(inset = 58.dp) {
+                ListRow(
+                    context.getString(dev.aether.kernelmanager.R.string.udfps_title),
+                    icon = Icons.Rounded.Fingerprint,
+                    chevron = true,
+                    onClick = {
+                        context.startActivity(android.content.Intent(context,
+                            dev.aether.kernelmanager.udfps.FingerprintStyleActivity::class.java))
+                    },
+                )
+            }
+        }
         SegmentedControl(listOf("Memory", "Thermal", "Kernel"), tab, { tab = it })
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }, label = "sys") { t ->
             Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {

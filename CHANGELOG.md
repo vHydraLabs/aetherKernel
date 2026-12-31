@@ -3,8 +3,12 @@
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
 ### Next build
-- Lawnchair 15 Beta 3 preinstalled (the official APK, unmodified); choose it
-  as the home app in Settings > Apps > Default apps.
+- Lawnchair 15 Beta 3 preinstalled (the official APK, unmodified) and the
+  default home app on a new install; a phone that already has one keeps it.
+- Fingerprint icon styles for the lock screen: Remolino, Burbuja, Polvo de
+  estrellas, Halo (still images, white), or LineageOS'. Chosen in Settings >
+  Display > Lock screen > Estilo de huella, or in Aether Kernel Manager >
+  System; needs root.
 - The aetherOS sounds of build 1826 are removed: LineageOS' default ringtone,
   notification and alarm sounds are back. Phones that picked one of them fall
   back to the default sound.

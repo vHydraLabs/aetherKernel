@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Aether Kernel Manager</string>
+    <string name="udfps_title">Estilo de huella</string>
+    <string name="udfps_summary">Ícono del sensor de huellas en la pantalla de bloqueo</string>
 </resources>
