@@ -18,6 +18,9 @@
 #   boot     kernel + DTB of aetherKernel 27.0 (los24 build, same kernel source commit as
 #            the LineageOS build; ramdisk and command line untouched)
 #   dtbo     replaced only if aetherKernel's differs from LineageOS'
+#   recovery LineageOS' recovery.img (shipped in their zip, never flashed by it),
+#            whose otacerts.zip also holds the aetherOS certificate; the zip flashes it,
+#            so the Updater's installs verify
 #   updater-script: a short aetherOS banner; all checks of LineageOS stay; at the
 #     end, Magisk is installed (aetheros/magisk; a failure leaves aetherOS without root)
 #   metadata(.pb): post-timestamp = build time
@@ -25,7 +28,7 @@
 # with a port of Android's RecoverySystem.verifyPackage(). Keep the keys: an
 # installed aetherOS only accepts updates signed with the same release key.
 #
-# Needs Linux with: python3 brotli debugfs e2fsck (e2fsprogs) zip unzip xz openssl
+# Needs Linux with: python3 brotli debugfs e2fsck (e2fsprogs) lz4 cpio zip unzip xz openssl
 # java git curl, and the Android SDK (build-tools 37, platforms/android-37*) in
 # $ANDROID_HOME or app/AetherKernelManager/local.properties.
 set -euo pipefail
@@ -82,7 +85,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$LOS_ZIP$DATE" ] || die "give --date YYYYMMDD or --zip <lineage zip>"
 
-for t in python3 brotli debugfs e2fsck fsck.erofs zip unzip xz openssl java git curl; do
+for t in python3 brotli debugfs e2fsck fsck.erofs lz4 cpio zip unzip xz openssl java git curl; do
   command -v $t >/dev/null || die "$t is missing"
 done
 python3 -c "import fontTools, PIL" 2>/dev/null || die "python3 needs fonttools and pillow (pip install fonttools pillow)"
@@ -114,7 +117,7 @@ LOS_DATE=$(echo "$base" | cut -d- -f3)          # 20261226
 echo "$base"
 mkdir -p "$W/z"
 unzip -q -o "$LOS_ZIP" -d "$W/z" META-INF/com/google/android/updater-script dynamic_partitions_op_list \
-  META-INF/com/android/metadata META-INF/com/android/metadata.pb boot.img dtbo.img \
+  META-INF/com/android/metadata META-INF/com/android/metadata.pb boot.img dtbo.img recovery.img \
   product.new.dat.br product.transfer.list system.new.dat.br system.transfer.list \
   system_ext.new.dat.br system_ext.transfer.list vendor.new.dat.br vendor.transfer.list
 grep -q "\"$DEVICE\"" "$W/z/META-INF/com/google/android/updater-script" || die "not a $DEVICE build"
@@ -232,7 +235,7 @@ python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickS
   --rom-overlays "$W/rom-overlays" --out "$W/overlays" \
   --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
 n=$(ls "$W"/overlays/*.apk | wc -l)
-[ "$n" -eq 13 ] || die "expected 13 overlays, got $n"
+[ "$n" -eq 14 ] || die "expected 14 overlays, got $n"
 # Fingerprint icon styles: four switchable (non-static) SystemUI overlays, all off
 # until chosen in Settings > Display > Lock screen > Estilo de huella.
 rm -rf "$W/overlays-udfps"
@@ -409,6 +412,41 @@ else
   echo "dtbo: aetherKernel's is identical to LineageOS', kept"
 fi
 
+step "Recovery: LineageOS' own, that also accepts the aetherOS release key"
+# LineageOS' recovery only installs zips signed with LineageOS' keys without asking,
+# so an update the Updater hands it fails. The only change: its ramdisk's
+# /system/etc/security/otacerts.zip gets the aetherOS certificate as well.
+R=$W/recovery
+mkdir -p "$R"
+avbtool info_image --image "$W/z/recovery.img" > "$R/avb.txt"
+rsize=$(awk '/^Image size:/{print $3; exit}' "$R/avb.txt")
+rsalt=$(awk '/Salt:/{print $2; exit}' "$R/avb.txt")
+mapfile -t rprops < <(sed -n "s/^ *Prop: \(.*\) -> '\(.*\)'$/\1:\2/p" "$R/avb.txt")
+python3 -I "$W/mkbootimg/unpack_bootimg.py" --boot_img "$W/z/recovery.img" --out "$R/u" --format=mkbootimg -0 > "$R/args"
+mapfile -d '' rargs < "$R/args"
+lz4 -dc "$R/u/ramdisk" > "$R/ramdisk.cpio"
+cpio -i --quiet --to-stdout system/etc/security/otacerts.zip < "$R/ramdisk.cpio" > "$R/otacerts-lineage.zip"
+python3 -I "$A/tools/otacerts.py" "$R/otacerts-lineage.zip" "$KEYS/releasekey.x509.pem" "$R/otacerts.zip"
+python3 -I "$A/tools/cpio_replace.py" "$R/ramdisk.cpio" system/etc/security/otacerts.zip "$R/otacerts.zip" "$R/ramdisk-aether.cpio"
+lz4 -l -12 --favor-decSpeed -q -f "$R/ramdisk-aether.cpio" "$R/u/ramdisk"
+(cd "$R" && python3 -E -s "$W/mkbootimg/mkbootimg.py" "${rargs[@]}" --output "$R/recovery.img")
+avbtool add_hash_footer --image "$R/recovery.img" --partition_size "$rsize" --partition_name recovery \
+  --algorithm NONE --salt "$rsalt" $(printf -- '--prop %s ' "${rprops[@]}")
+# Read it back: same kernel, DTB, recovery DTBO and header; the ramdisk is ours.
+python3 -I "$W/mkbootimg/unpack_bootimg.py" --boot_img "$R/recovery.img" --out "$R/v" --format=mkbootimg -0 > "$R/args2"
+python3 -I "$W/mkbootimg/unpack_bootimg.py" --boot_img "$W/z/recovery.img" --out "$R/o" --format=mkbootimg -0 > /dev/null
+for f in kernel dtb recovery_dtbo; do cmp -s "$R/v/$f" "$R/o/$f" || die "recovery.img: $f changed"; done
+cmp -s <(lz4 -dc "$R/v/ramdisk") "$R/ramdisk-aether.cpio" || die "recovery.img: ramdisk does not read back"
+[ "$(sed 's#/v/#/u/#g' "$R/args2" | tr '\0' '\n')" = "$(tr '\0' '\n' < "$R/args")" ] || die "recovery.img header changed"
+[ "$(stat -c %s "$R/recovery.img")" = "$rsize" ] || die "recovery.img is not $rsize bytes"
+cpio -i --quiet --to-stdout system/etc/security/otacerts.zip < <(lz4 -dc "$R/v/ramdisk") | cmp -s - "$R/otacerts.zip" \
+  || die "recovery.img: otacerts.zip does not read back"
+# Same certificates as /system's: the zip this build makes verifies in both.
+cmp -s <(unzip -p "$R/otacerts.zip" aetheros/releasekey.x509.pem) "$KEYS/releasekey.x509.pem" \
+  || die "recovery otacerts: no aetherOS certificate"
+cp "$R/recovery.img" "$W/z/recovery.img"
+python3 -I "$A/tools/add_recovery.py" "$W/z/META-INF/com/google/android/updater-script"
+
 step "Installer banner, metadata"
 python3 -I "$A/tools/banner.py" "$W/z/META-INF/com/google/android/updater-script" "$VERSION" "$LOS_VER" "$LOS_DATE"
 python3 -I "$A/tools/add_magisk.py" "$W/z/META-INF/com/google/android/updater-script" "$MAGISK_VER"
@@ -419,7 +457,7 @@ step "Zip"
 NAME=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE
 Z=$OUT/$NAME.zip
 changed="META-INF/com/android/metadata META-INF/com/android/metadata.pb
-  META-INF/com/google/android/updater-script boot.img
+  META-INF/com/google/android/updater-script boot.img recovery.img
   system.new.dat.br system.transfer.list product.new.dat.br product.transfer.list"
 [ $DTBO_CHANGED = 1 ] && changed="$changed dtbo.img"
 changed="$changed $MAGISK_ENTRIES"

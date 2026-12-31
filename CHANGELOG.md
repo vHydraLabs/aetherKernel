@@ -2,6 +2,17 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Next build
+- Fixed: updates from Settings > System > aetherOS updates failed in Lineage
+  Recovery with *Error* (the recovery only accepted LineageOS' keys, and an
+  automatic install cannot ask "install anyway"). The zip now flashes the
+  aetherOS recovery: LineageOS' own recovery, which also accepts the aetherOS
+  release key. This build has to be installed by hand once (sideload, *Yes*
+  to "install anyway"); later updates install from Settings.
+- Quick Settings tiles: rounded rectangles on and off, round icon backgrounds.
+- AMOLED dark mode in Settings, LineageParts and Advanced display: the page
+  backgrounds are pure black at night.
+
 ### Build 20261231-1745
 - Lawnchair 15 Beta 3 preinstalled (the official APK, unmodified) and the
   default home app on a new install; a phone that already has one keeps it.

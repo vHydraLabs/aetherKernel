@@ -54,7 +54,8 @@ runs before installing) against the `otacerts.zip` it installs.
 3. Flash `aetherOS-27-RioDeJaneiro-<date>-r8q.zip`. Lineage Recovery says the
    signature does not verify (its keys are LineageOS', the zip is signed with
    aetherOS' release key): choose *Yes* to install anyway. TWRP does not check
-   signatures.
+   signatures. From build 20261231-1844 on, the zip also flashes the aetherOS
+   recovery (see *Updates*), so this question is asked once at most.
 4. Optional: flash Magisk for root, which Aether Kernel Manager needs to change
    kernel settings.
 5. Reboot. The first boot takes a few minutes.
@@ -79,9 +80,21 @@ How a new build gets to the phone, as the Updater's code does it:
    which the downloader follows) and checks the SHA-256 and the signature with
    `RecoverySystem.verifyPackage()` against `/system/etc/security/otacerts.zip`,
    which holds aetherOS' release certificate (and LineageOS').
-3. Install: the Updater reboots into recovery with the package. With TWRP that
-   path is not verified; the sure way is *Export* in the Updater's menu (or the
-   release page) and flashing the zip in TWRP.
+3. Install: the Updater reboots into recovery with the package, and the
+   recovery checks the signature again with its own certificates
+   (`/system/etc/security/otacerts.zip` in its ramdisk). An installation the
+   Updater starts has no one to ask: Lineage Recovery refuses a zip its keys do
+   not verify and shows *Error* (LineageOS `install.cpp`, `verify_package`;
+   this is what happened with builds up to 20261231-1745). So the aetherOS zip
+   flashes the **aetherOS recovery**: LineageOS' own `recovery.img` of the same
+   build (their zip carries it but never flashes it), with only its
+   `otacerts.zip` changed to hold aetherOS' certificate as well (the build
+   replaces that one file in the ramdisk and checks the kernel, DTB, recovery
+   DTBO and header read back unchanged). Once a 20261231-1844 or newer zip is
+   installed by hand, the Updater's installs verify. TWRP does not check.
+   LineageOS' *Update recovery* option (Developer options,
+   `persist.vendor.recovery_update`, off by default) would put LineageOS'
+   recovery back from `/vendor/etc/recovery.img` at boot: leave it off.
 
 Not tested yet: nothing of this has run on a phone.
 
