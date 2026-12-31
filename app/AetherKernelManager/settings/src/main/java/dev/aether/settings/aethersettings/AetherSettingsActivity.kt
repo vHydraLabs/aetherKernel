@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,9 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.aether.settings.SettingsApp
-import dev.aether.settings.aod.AodActivity
 import dev.aether.kernelmanager.root.RootShell
-import dev.aether.settings.udfps.FingerprintStyleActivity
 import dev.aether.kernelmanager.ui.ios.Banner
 import dev.aether.kernelmanager.ui.ios.ButtonStyle
 import dev.aether.kernelmanager.ui.ios.InsetGroup
@@ -117,18 +113,6 @@ private fun AetherSettingsScreen(shell: RootShell) {
         ChargeLimitSection(shell)
         PrivateDnsSection(shell)
         HiddenAppsSection(shell)
-        InsetGroup(header = "Pantalla de bloqueo") {
-            item(inset = 58.dp) {
-                ListRow("Estilo de huella", icon = Icons.Rounded.Fingerprint, chevron = true, onClick = {
-                    context.startActivity(Intent(context, FingerprintStyleActivity::class.java))
-                })
-            }
-            item(inset = 58.dp) {
-                ListRow("AOD con sujeto", icon = Icons.Rounded.Wallpaper, chevron = true, onClick = {
-                    context.startActivity(Intent(context, AodActivity::class.java))
-                })
-            }
-        }
     }
 }
 

@@ -469,18 +469,6 @@ def main():
     report.append("org.lineageos.setupwizard      color/sud_system_background_surface      night: #000000 (AMOLED)")
     report.append("org.lineageos.setupwizard      raw/lottie_welcome                        night (white)")
 
-    # AOD with the subject of a photo: SystemUI keeps a wallpaper that supports
-    # ambient mode on screen during AOD only when this is true (WallpaperRepository,
-    # lineage-24.0). Image wallpapers do not support it, so they are not affected;
-    # aetherOS' subject wallpaper (Aether Kernel Manager) does.
-    res = "bool/config_dozeSupportsAodWallpaper"
-    if rom.configs("framework-res.apk", res) != {""}:
-        sys.exit(f"framework-res: {res} configs changed: {rom.configs('framework-res.apk', res)}")
-    files.setdefault("framework-res.apk", {})["values/aetheros_bools.xml"] = (
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-        '    <bool name="config_dozeSupportsAodWallpaper">true</bool>\n</resources>\n')
-    report.append("android                        bool/config_dozeSupportsAodWallpaper       true")
-
     # Quick Settings tile shapes.
     body = ""
     for n, v in QS_TILE_DIMENS.items():
@@ -555,9 +543,6 @@ def main():
                 r = got.res.get("color/settingslib_materialColor" + col, {})
                 if r.get("night") != "#ff000000" or "" not in r:
                     sys.exit(f"{out_apk}: settingslib_materialColor{col} reads back as {r}")
-        if apk == "framework-res.apk":
-            if got.res.get("bool/config_dozeSupportsAodWallpaper") != {"": "true"}:
-                sys.exit(f"{out_apk}: config_dozeSupportsAodWallpaper does not read back as true")
         if got.target != rom.apks[apk].package:
             sys.exit(f"{out_apk}: targets {got.target}")
         if apk == "LineageSetupWizard.apk":

@@ -3,6 +3,11 @@
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
 ### Next build
+- Removed: AOD con sujeto and the fingerprint icon styles. On the phone the
+  AOD did not look as set up, and on the lock screen the photo showed small
+  on a black background. After the update the lock screen goes back to the
+  normal wallpaper and LineageOS' fingerprint icon. aetherSettings no longer
+  carries ONNX Runtime and the cut-out model: 2 MB instead of 43 MB.
 - Charge limit in aetherSettings: no limit, 80, 85 or 90 %, with the battery
   driver's own control (stops at the limit, charges again 2 % below), kept
   across reboots. Needs root.
@@ -19,7 +24,7 @@
   Aether Kernel Manager is only the kernel manager again (its System tab no
   longer links fonts, fingerprint style or AOD) and is 2.4 MB instead of 43 MB.
   Moving over: set the hidden-apps code again (the hidden apps stay hidden
-  until then) and choose the AOD photo again. Font choices are kept.
+  until then). Font choices are kept.
 - Fixed: updates from Settings > System > aetherOS updates failed in Lineage
   Recovery with *Error* (the recovery only accepted LineageOS' keys, and an
   automatic install cannot ask "install anyway"). The zip now flashes the

@@ -147,8 +147,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ```
 
 The project has two apps: `app` (Aether Kernel Manager, the kernel) and
-`settings` (aetherSettings: fonts, hidden apps, fingerprint style, AOD with
-the subject, ONNX Runtime 1.32.0). Both compile `common/` (the iOS-style
+`settings` (aetherSettings: fonts, charge limit, Private DNS, hidden apps). Both compile `common/` (the iOS-style
 components, the theme and the root shell). aetherOS' `build.sh` takes them as
 `dist/AetherKernelManager-27.0.apk` and `dist/AetherSettings-27.0.apk`.
 

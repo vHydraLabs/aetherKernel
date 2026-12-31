@@ -16,8 +16,8 @@
 #                                                glass shade (more see-through panel over the blur)
 #            /media/bootanimation{,-dark}.zip    "aether" boot animation
 #            /app/AetherKernelManager/           the kernel manager app, as a system app
-#            /app/AetherSettings/                aetherSettings (fonts, hidden apps, fingerprint
-#                                                style, AOD), on the Settings home page
+#            /app/AetherSettings/                aetherSettings (fonts, charge limit, private DNS,
+#                                                hidden apps), on the Settings home page
 #   boot     kernel + DTB of aetherKernel 27.0 (los24 build, same kernel source commit as
 #            the LineageOS build; ramdisk and command line untouched)
 #   dtbo     replaced only if aetherKernel's differs from LineageOS'
@@ -241,12 +241,6 @@ python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickS
   --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
 n=$(ls "$W"/overlays/*.apk | wc -l)
 [ "$n" -eq 14 ] || die "expected 14 overlays, got $n"
-# Fingerprint icon styles: four switchable (non-static) SystemUI overlays, all off
-# until chosen in Settings > Display > Lock screen > Estilo de huella.
-rm -rf "$W/overlays-udfps"
-python3 "$A/udfps/gen_udfps.py" --systemui-apk "$W/apks/SystemUI.apk" --out "$W/overlays-udfps" \
-  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
-[ "$(ls "$W"/overlays-udfps/*.apk | wc -l)" -eq 4 ] || die "expected 4 fingerprint overlays"
 
 # Partition editing: open (strip the AVB footer), queue debugfs commands, close
 # (write, e2fsck, read back, hashtree footer with LineageOS' salt, transfer list,
@@ -339,7 +333,7 @@ put product "$W/assets/bootanimation.zip" /media/bootanimation.zip
 put product "$W/assets/bootanimation.zip" /media/bootanimation-dark.zip
 # Played by init at power off / reboot when ro.init.shutdown_animation is true.
 put product "$W/assets/shutdownanimation.zip" /media/shutdownanimation.zip
-for o in "$W"/overlays/*.apk "$W"/overlays-udfps/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
+for o in "$W"/overlays/*.apk; do put product "$o" "/overlay/$(basename "$o")"; done
 # System font: Inter. LineageOS' Google Sans Flex families and sans-serif, all in
 # Inter (aetheros/fonts/gen_fonts.py). Android reads this file at every boot.
 debugfs -R "cat /etc/fonts_customization.xml" "$W/product.img" > "$W/fonts_customization-lineage.xml" 2>/dev/null
