@@ -1,0 +1,18 @@
+{
+  "datetime": 1798739138,
+  "type": "nightly",
+  "version": "24.0",
+  "files": [
+    {
+      "filename": "aetherOS-27-RioDeJaneiro-20261231-1745-r8q.zip",
+      "datetime": 1798739138,
+      "os_patch_level": "2026-12-01",
+      "os_sdk_level": 37,
+      "ota_property_files": "metadata:59:318,metadata.pb:439:196                 ",
+      "sha256": "b2199bbda5c6afb1a0842021f6764e5670fc6d14a307ca6640f4767a434625cc",
+      "size": 1385156830,
+      "type": "nightly",
+      "url": "https://github.com/vHydraLabs/aetherKernel/releases/download/aetheros-27-20261231-1745/aetherOS-27-RioDeJaneiro-20261231-1745-r8q.zip"
+    }
+  ]
+}
