@@ -9,6 +9,7 @@
 #
 # What changes (everything else is LineageOS' own image, byte for byte):
 #   system   /system/build.prop                  ro.build.date(.utc) = aetherOS build time (Updater)
+#                                                ro.system.build.fingerprint + ".aetheros.<build>" (package cache)
 #            /system/etc/security/otacerts.zip   + aetherOS release certificate (OTA verification)
 #   product  /etc/build.prop                     ro.lineage.version, ro.lineage.display.version
 #            /overlay/AetherOS*Overlay.apk       names in every language, Updater feed, wallpaper,
@@ -294,9 +295,17 @@ printf '%s\0' "$LABEL" > "$W/label"
 step "system: build time, OTA certificate"
 open_part system
 debugfs -R "cat /system/build.prop" "$W/system.img" > "$W/system-build.prop"
+# ro.system.build.fingerprint (LineageOS' own; apps and Play see ro.build.fingerprint,
+# Samsung's, unchanged) gets the aetherOS build: Android keys its parsed-package cache
+# on the partitions' fingerprints (PackagePartitions.getFingerprint), and with
+# LineageOS' value every aetherOS build looked like the last one, so a changed
+# AndroidManifest (new activities of Aether Kernel Manager) was not read again.
+sysfp=$(sed -n 's/^ro.system.build.fingerprint=//p' "$W/system-build.prop")
+[[ "$sysfp" =~ ^([^:]+:[^/]+/[^/]+/)([^:]+)(:.+)$ ]] || die "unexpected ro.system.build.fingerprint: $sysfp"
+sysfp_new="${BASH_REMATCH[1]}${BASH_REMATCH[2]%%.aetheros.*}.aetheros.$BUILD_ID${BASH_REMATCH[3]}"
 python3 -I "$A/tools/set_props.py" "$W/system-build.prop" \
-  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
-grep "^ro.build.date" "$W/system-build.prop"
+  "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE" "ro.system.build.fingerprint=$sysfp_new"
+grep -E "^ro.build.date|^ro.system.build.fingerprint" "$W/system-build.prop"
 # otacerts.zip: aetherOS' release certificate, plus LineageOS' (so their official
 # zips still verify if imported by hand).
 debugfs -R "dump /system/etc/security/otacerts.zip $W/otacerts-lineage.zip" "$W/system.img"
