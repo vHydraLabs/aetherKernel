@@ -180,7 +180,26 @@ SHORT = {
     "LineageParts.apk": "lineageparts", "Settings.apk": "settings", "AdvancedDisplay.apk": "advanceddisplay",
     "LineageSettingsProvider.apk": "lineagesettings", "Dialer.apk": "dialer",
     "Launcher3QuickStep.apk": "launchername", "Twelve.apk": "twelve", "framework-res.apk": "android",
+    "SystemUI.apk": "systemui",
 }
+
+# Quick Settings tiles (SystemUI CommonTileDefaults, lineage-24.0): LineageOS draws
+# an off tile as a pill and an on tile as a 24 dp rounded rectangle, and morphs
+# between them. aetherOS: every tile a 24 dp rounded rectangle, every icon
+# background a circle, like the Control Center modules.
+QS_TILE_DIMENS = {
+    "common_tile_default_active_tile_corner_radius": "24dp",
+    "common_tile_default_inactive_tile_corner_radius": "24dp",
+    "common_tile_default_active_icon_corner_radius": "50dp",
+    "common_tile_default_inactive_icon_corner_radius": "50dp",
+}
+
+# Dark mode, AMOLED: SettingsLib's page backgrounds (each app's own colours, which
+# point at Android's dynamic system_* colours) in pure black at night; cards
+# (settingslib_materialColorSurfaceBright) stay dark grey. Day colours unchanged.
+AMOLED_APPS = ("Settings.apk", "LineageParts.apk", "AdvancedDisplay.apk")
+AMOLED_COLORS = ("Background", "Surface", "SurfaceDim", "SurfaceContainer",
+                 "SurfaceContainerLow", "SurfaceContainerLowest")
 
 PSEUDO = re.compile(r"(^|-)(en-rXA|ar-rXB|en-rXC)(-|$)")   # developer pseudo-locales
 LEFTOVER = re.compile(r"lineage|لینیِج", re.I)
@@ -462,6 +481,39 @@ def main():
         '    <bool name="config_dozeSupportsAodWallpaper">true</bool>\n</resources>\n')
     report.append("android                        bool/config_dozeSupportsAodWallpaper       true")
 
+    # Quick Settings tile shapes.
+    body = ""
+    for n, v in QS_TILE_DIMENS.items():
+        if rom.configs("SystemUI.apk", "dimen/" + n) != {""}:
+            sys.exit(f"SystemUI: dimen/{n} configs changed: {rom.configs('SystemUI.apk', 'dimen/' + n)}")
+        body += f'    <dimen name="{n}">{v}</dimen>\n'
+    files.setdefault("SystemUI.apk", {})["values/aetheros_dimens.xml"] = (
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
+    report.append("com.android.systemui           dimen/common_tile_default_*_radius        tiles 24dp, icons round")
+
+    # AMOLED dark mode in Settings and the apps that use SettingsLib's colours.
+    fw_ids = {}
+    for line in run(aapt2, "dump", "resources", rom.apks["framework-res.apk"].path).splitlines():
+        m = re.match(r"\s+resource 0x(0106[0-9a-f]{4}) color/(\S+)", line)
+        if m:
+            fw_ids["@0x" + m.group(1)] = "@android:color/" + m.group(2)
+    for apk in AMOLED_APPS:
+        day, night = "", ""
+        for col in AMOLED_COLORS:
+            res = "color/settingslib_materialColor" + col
+            vals = {}
+            for layer in rom.layers(apk, res):
+                vals.update(layer.res.get(res, {}))
+            if set(vals) != {"", "night"} or vals[""] not in fw_ids:
+                sys.exit(f"{apk}: {res} is {vals}: expected a framework colour by day and one at night")
+            day += f'    <color name="settingslib_materialColor{col}">{fw_ids[vals[""]]}</color>\n'
+            night += f'    <color name="settingslib_materialColor{col}">#ff000000</color>\n'
+        files.setdefault(apk, {})["values/aetheros_amoled.xml"] = (
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{day}</resources>\n')
+        files[apk]["values-night/aetheros_amoled.xml"] = (
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{night}</resources>\n')
+        report.append(f"{rom.apks[apk].package:30s} color/settingslib_materialColor* night: #000000 (AMOLED)")
+
     # Build one overlay per target.
     built = []
     for apk in sorted(set(want) | set(files)):
@@ -494,6 +546,15 @@ def main():
             gcfgs = {re.sub(r"-v\d+$", "", c) for c in got.res.get(res, {})}
             if cfg not in gcfgs and not any(c.startswith(cfg) for c in gcfgs):
                 sys.exit(f"{out_apk}: {res} has no {cfg or 'default'} config ({sorted(gcfgs)})")
+        if apk == "SystemUI.apk":
+            for n, v in QS_TILE_DIMENS.items():
+                if got.res.get("dimen/" + n) != {"": f"{float(v[:-2]):.6f}dp"}:
+                    sys.exit(f"{out_apk}: dimen/{n} reads back as {got.res.get('dimen/' + n)}")
+        if apk in AMOLED_APPS:
+            for col in AMOLED_COLORS:
+                r = got.res.get("color/settingslib_materialColor" + col, {})
+                if r.get("night") != "#ff000000" or "" not in r:
+                    sys.exit(f"{out_apk}: settingslib_materialColor{col} reads back as {r}")
         if apk == "framework-res.apk":
             if got.res.get("bool/config_dozeSupportsAodWallpaper") != {"": "true"}:
                 sys.exit(f"{out_apk}: config_dozeSupportsAodWallpaper does not read back as true")
