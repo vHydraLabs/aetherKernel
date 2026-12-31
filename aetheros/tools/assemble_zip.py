@@ -3,7 +3,8 @@
 
     python3 assemble_zip.py <lineage.zip> <dir with replacements> <out.zip> <entry>...
 
-Each <entry> is read from <dir>/<entry>. Entries keep LineageOS' order and
+Each <entry> is read from <dir>/<entry>; one written "+<name>" is not in
+LineageOS' zip and is added at the end (deflated). Entries keep LineageOS' order and
 storage (stored or deflated); the archive comment is left empty for
 sign_ota.py. The "ota-property-files" value in META-INF/com/android/metadata
 and metadata.pb (offset:size of both metadata entries) is recomputed for the
@@ -23,7 +24,12 @@ def main(src, rdir, out, names):
     infos = zin.infolist()
     if [i.filename for i in infos[:2]] != [META, META_PB]:
         raise SystemExit("expected the metadata entries first")
-    data = {n: open(os.path.join(rdir, n), "rb").read() for n in names}
+    added = [n[1:] for n in names if n.startswith("+")]
+    names = [n for n in names if not n.startswith("+")]
+    data = {n: open(os.path.join(rdir, n), "rb").read() for n in names + added}
+    for n in added:
+        if n in zin.namelist():
+            raise SystemExit(f"{n} is already in {src}")
     for n in names:
         if n not in zin.namelist():
             raise SystemExit(f"{n} is not in {src}")
@@ -55,13 +61,18 @@ def main(src, rdir, out, names):
                         g.write(chunk)
             else:
                 zout.writestr(zi, body)
+        for n in added:
+            zi = zipfile.ZipInfo(n, date_time=infos[-1].date_time)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            zout.writestr(zi, data[n])
     # Check: the offsets point at the metadata entries' data.
     raw = open(out, "rb")
     for name, off, size in ((META, m_off, len(meta)), (META_PB, pb_off, len(pb))):
         raw.seek(off)
         if raw.read(size) != (meta if name == META else pb):
             raise SystemExit(f"{name} is not at {off} in {out}")
-    print(f"{out}: {len(infos)} entries, {len(names)} replaced")
+    print(f"{out}: {len(infos)} entries, {len(names)} replaced, {len(added)} added")
 
 
 if __name__ == "__main__":

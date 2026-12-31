@@ -18,7 +18,8 @@
 #   boot     kernel + DTB of aetherKernel 27.0 (los24 build, same kernel source commit as
 #            the LineageOS build; ramdisk and command line untouched)
 #   dtbo     replaced only if aetherKernel's differs from LineageOS'
-#   updater-script: a short aetherOS banner; all checks of LineageOS stay
+#   updater-script: a short aetherOS banner; all checks of LineageOS stay; at the
+#     end, Magisk is installed (aetheros/magisk; a failure leaves aetherOS without root)
 #   metadata(.pb): post-timestamp = build time
 # The zip is signed with the aetherOS release key (keys/releasekey.*) and checked
 # with a port of Android's RecoverySystem.verifyPackage(). Keep the keys: an
@@ -48,6 +49,12 @@ WALLPAPER_SRC=$A/wallpaper/copacabana.jpg
 LAWNCHAIR_URL=https://github.com/LawnchairLauncher/lawnchair/releases/download/v15.0.0-beta3.0/Lawnchair.15.0.0.Beta.3.0.apk
 LAWNCHAIR_SHA256=d4200d0985169fd79ba1bd225d653f2a2fe7b50aa07cb0d05ca64c7623f86059
 LAWNCHAIR_CERT_SHA256=747c3645b357258b2e23e851e53c96747fe0add007e5ba2cd97e8c85572e4dc5
+# Magisk (root), installed by the zip in recovery (aetheros/magisk). The official
+# APK of the latest stable release, unmodified; signed by its author's key.
+MAGISK_VER=31.1
+MAGISK_URL=https://github.com/topjohnwu/Magisk/releases/download/v$MAGISK_VER/Magisk-v$MAGISK_VER.apk
+MAGISK_SHA256=89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7
+MAGISK_CERT_SHA256=b4cb83b4dad99f997dbe872f013aa16c14eec41d167021f371f7e1330f273ee6
 # LineageOS' own mirrors of AOSP's tools (pinned).
 MKBOOTIMG_REPO=https://github.com/LineageOS/android_system_tools_mkbootimg.git
 MKBOOTIMG_REV=808ecd09666ffe0ff5800f02af693abce56eb395
@@ -174,6 +181,30 @@ grep -q "SHA-256 digest: $LAWNCHAIR_CERT_SHA256" <<< "$certs" || die "Lawnchair 
 lawnchair_manifest=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/dl/Lawnchair.apk")
 grep -q "extractNativeLibs(0x010104ea)=false" <<< "$lawnchair_manifest" && "$BT/zipalign" -c -p 4 "$W/dl/Lawnchair.apk" \
   || die "Lawnchair APK needs extracted native libraries"
+
+step "Magisk $MAGISK_VER"
+[ -f "$W/dl/Magisk.apk" ] && echo "$MAGISK_SHA256  $W/dl/Magisk.apk" | sha256sum -c --quiet 2>/dev/null ||
+  curl -fsSL -o "$W/dl/Magisk.apk" "$MAGISK_URL" || die "Magisk download failed"
+echo "$MAGISK_SHA256  $W/dl/Magisk.apk" | sha256sum -c --quiet || die "Magisk APK checksum differs"
+certs=$("$BT/apksigner" verify --print-certs "$W/dl/Magisk.apk" 2>/dev/null) || die "Magisk APK signature does not verify"
+grep -q "SHA-256 digest: $MAGISK_CERT_SHA256" <<< "$certs" || die "Magisk APK is not signed by Magisk's certificate"
+# What aetheros/magisk/*.sh use from the APK, as Magisk's own installer does.
+magisk_files=$(unzip -Z1 "$W/dl/Magisk.apk")
+for f in lib/arm64-v8a/libbusybox.so lib/arm64-v8a/libmagiskboot.so lib/arm64-v8a/libmagiskinit.so \
+         lib/arm64-v8a/libmagisk.so lib/arm64-v8a/libinit-ld.so assets/util_functions.sh assets/boot_patch.sh; do
+  grep -qx "$f" <<< "$magisk_files" || die "Magisk APK has no $f"
+done
+[ "$(unzip -p "$W/dl/Magisk.apk" assets/util_functions.sh | grep -m1 "^MAGISK_VER=")" = "MAGISK_VER='$MAGISK_VER'" ] \
+  || die "Magisk APK is not version $MAGISK_VER"
+for fn in setup_flashable mount_partitions check_data get_flags find_boot_image api_level_arch_detect \
+          install_magisk recovery_cleanup; do
+  unzip -p "$W/dl/Magisk.apk" assets/util_functions.sh | grep -q "^$fn() {" || die "Magisk's util_functions.sh has no $fn"
+done
+rm -rf "$W/z/aetheros/magisk" && mkdir -p "$W/z/aetheros/magisk"
+cp "$W/dl/Magisk.apk" "$W/z/aetheros/magisk/magisk.zip"
+unzip -p "$W/dl/Magisk.apk" lib/arm64-v8a/libbusybox.so > "$W/z/aetheros/magisk/busybox"
+cp "$A/magisk/install.sh" "$A/magisk/flash.sh" "$A/magisk/magisk-app.sh" "$W/z/aetheros/magisk/"
+MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 
 step "Keys"
 newkey() {  # name subject
@@ -380,6 +411,7 @@ fi
 
 step "Installer banner, metadata"
 python3 -I "$A/tools/banner.py" "$W/z/META-INF/com/google/android/updater-script" "$VERSION" "$LOS_VER" "$LOS_DATE"
+python3 -I "$A/tools/add_magisk.py" "$W/z/META-INF/com/google/android/updater-script" "$MAGISK_VER"
 python3 -I "$A/tools/ota_metadata.py" set-timestamp "$W/z/META-INF/com/android/metadata" \
   "$W/z/META-INF/com/android/metadata.pb" "$BUILD_TS"
 
@@ -390,10 +422,14 @@ changed="META-INF/com/android/metadata META-INF/com/android/metadata.pb
   META-INF/com/google/android/updater-script boot.img
   system.new.dat.br system.transfer.list product.new.dat.br product.transfer.list"
 [ $DTBO_CHANGED = 1 ] && changed="$changed dtbo.img"
+changed="$changed $MAGISK_ENTRIES"
 python3 -I "$A/tools/assemble_zip.py" "$LOS_ZIP" "$W/z" "$W/unsigned.zip" $changed
 python3 -I "$A/tools/sign_ota.py" "$W/unsigned.zip" "$KEYS/releasekey.pk8" "$KEYS/releasekey.x509.pem" "$Z"
 rm "$W/unsigned.zip"
 unzip -tq "$Z"
+for f in $MAGISK_ENTRIES; do
+  cmp -s <(unzip -p "$Z" "${f#+}") "$W/z/${f#+}" || die "$Z: ${f#+} does not read back"
+done
 # The check an installed aetherOS runs before installing (RecoverySystem.verifyPackage),
 # against the otacerts.zip this build puts in /system.
 java -Xmx3g --add-exports java.base/sun.security.pkcs=ALL-UNNAMED "$A/tools/VerifyPackage.java" \

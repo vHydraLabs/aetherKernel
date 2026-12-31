@@ -13,6 +13,10 @@
   aetherSettings > AOD con sujeto; the subject is cut out on the phone (no
   network) and, with Always-on Display on, it is all the AOD shows besides
   the clock and notifications.
+- Root out of the box: the zip installs Magisk 31.1 (the latest stable,
+  official and unmodified) after the system; the Magisk app installs itself
+  at the first boot. Every aetherOS update installs it again. If Magisk fails
+  to install, aetherOS is installed anyway, without root.
 - aetherSettings, a new entry on the Settings home page: clock font (lock
   screen and AOD) and system font, each Inter, Fraunces or Newsreader;
   applied at the next reboot, needs root (Magisk or KernelSU).
