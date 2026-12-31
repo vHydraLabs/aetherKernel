@@ -2,7 +2,7 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
-### Next build
+### Build 20261231-1745
 - Lawnchair 15 Beta 3 preinstalled (the official APK, unmodified) and the
   default home app on a new install; a phone that already has one keeps it.
 - Fingerprint icon styles for the lock screen: Remolino, Burbuja, Polvo de
