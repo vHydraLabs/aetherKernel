@@ -43,6 +43,11 @@ WORK=${AETHEROS_WORK:-$ROOT/out/aetheros-work}
 KEYS=${AETHEROS_KEYS:-$A/keys}           # git-ignored; created on first run
 FONT=${AETHEROS_FONT:-/usr/share/fonts/opentype/inter/InterDisplay-Light.otf}
 WALLPAPER_SRC=$A/wallpaper/copacabana.jpg
+# Lawnchair (GPL-3.0, https://github.com/LawnchairLauncher/lawnchair), preinstalled
+# as a normal app, signed by its developers so their updates install over it.
+LAWNCHAIR_URL=https://github.com/LawnchairLauncher/lawnchair/releases/download/v15.0.0-beta3.0/Lawnchair.15.0.0.Beta.3.0.apk
+LAWNCHAIR_SHA256=d4200d0985169fd79ba1bd225d653f2a2fe7b50aa07cb0d05ca64c7623f86059
+LAWNCHAIR_CERT_SHA256=747c3645b357258b2e23e851e53c96747fe0add007e5ba2cd97e8c85572e4dc5
 # LineageOS' own mirrors of AOSP's tools (pinned).
 MKBOOTIMG_REPO=https://github.com/LineageOS/android_system_tools_mkbootimg.git
 MKBOOTIMG_REV=808ecd09666ffe0ff5800f02af693abce56eb395
@@ -156,6 +161,18 @@ rm -rf "$W/vendor-fs" "$W/vendor.img" "$W/system_ext.img"
 n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
 [ "$n" -gt 40 ] || die "only $n ROM overlays found"
 echo "$(ls "$W/apks" | wc -l) target APKs, $n ROM overlays"
+
+step "Lawnchair"
+mkdir -p "$W/dl"
+[ -f "$W/dl/Lawnchair.apk" ] && echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet 2>/dev/null ||
+  curl -fsSL -o "$W/dl/Lawnchair.apk" "$LAWNCHAIR_URL" || die "Lawnchair download failed"
+echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet || die "Lawnchair APK checksum differs"
+"$BT/apksigner" verify --print-certs "$W/dl/Lawnchair.apk" 2>/dev/null | grep -q "SHA-256 digest: $LAWNCHAIR_CERT_SHA256" \
+  || die "Lawnchair APK is not signed by Lawnchair's certificate"
+# Native libraries are loaded from the APK (extractNativeLibs=false, stored, aligned):
+# a preinstalled app gets no extracted lib/ folder.
+"$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/dl/Lawnchair.apk" | grep -q "extractNativeLibs(0x010104ea)=false" \
+  && "$BT/zipalign" -c -p 4 "$W/dl/Lawnchair.apk" || die "Lawnchair APK needs extracted native libraries"
 
 step "Keys"
 newkey() {  # name subject
@@ -276,6 +293,8 @@ debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || 
 python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
 put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
 for f in InterVariable.ttf InterVariable-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+mkd product /app/Lawnchair
+put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk
 mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 close_part product

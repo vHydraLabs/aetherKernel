@@ -3,6 +3,8 @@
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
 ### Next build
+- Lawnchair 15 Beta 3 preinstalled (the official APK, unmodified); choose it
+  as the home app in Settings > Apps > Default apps.
 - The aetherOS sounds of build 1826 are removed: LineageOS' default ringtone,
   notification and alarm sounds are back. Phones that picked one of them fall
   back to the default sound.

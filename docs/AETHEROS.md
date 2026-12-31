@@ -125,6 +125,7 @@ tree's `rro_overlays` use. None of the target packages below declares
 | Shutdown / reboot animation | none in LineageOS; `bootanimation` plays `/product/media/shutdownanimation.zip` when init runs it at shutdown, which it does only with `ro.init.shutdown_animation=true` (`system/core/init/reboot.cpp`) | `shutdownanimation.zip` from the same script: the word fades in, the light sweeps back right to left, it dims to black (2.2 s), then black until the screen goes off; the prop is added to `/product/etc/build.prop` |
 | Wallpaper | framework `drawable/default_wallpaper`; LineageOS' product overlay (priority 1) defines it for `television`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`, `nodpi`, `sw600dp-nodpi`, `sw720dp-nodpi` | `aetheros/wallpaper/gen_wallpaper.py` from `copacabana.jpg`: the photo across the middle, progressive blur to the edges; overlay at priority 10 with the same image in **every** one of those configurations (the first build had only `nodpi`, and the phone picked LineageOS' `xxhdpi` one) |
 | System font | `/system/etc/fonts.xml` (`sans-serif` = Roboto) and LineageOS' `/product/etc/fonts_customization.xml` (Google Sans Flex: `google-sans*`, the `variable-*` type scale, clock fonts), which overrides system families of the same name (`FontListParser`) | `/product/etc/fonts_customization.xml` from `aetheros/fonts/gen_fonts.py`: every LineageOS family and alias kept with its weights, styles and fallbacks, each font pointed at Inter (variable, SIL OFL 1.1, `aetheros/fonts/OFL.txt`; `wght` kept, `opsz` clamped to 14–32, other axes dropped), plus `sans-serif` in Inter 100–900 normal and italic, so apps' default text is Inter too. Fonts in `/product/fonts`; Roboto stays the fallback for characters Inter lacks |
+| Lawnchair | not in LineageOS | Preinstalled in `/product/app/Lawnchair`: the official Lawnchair 15 Beta 3 APK (`app.lawnchair`), downloaded by `build.sh` from Lawnchair's GitHub release and checked against a pinned SHA-256 and Lawnchair's signing certificate, unmodified. A normal app: pick it in Settings > Apps > Default apps > Home. Lawnchair's own updates install over it (same signature). Recents and gesture animations stay with LineageOS' launcher (they need the platform key) |
 | Accent colour | Monet takes it from the wallpaper by default | Blue/teal from the photo; a fixed `#0A84FF` would need a first-boot secure setting |
 | Settings home entry "aetherOS" | Settings injects tiles (`com.android.settings.action.EXTRA_SETTINGS`, category `com.android.settings.category.ia.homepage`) from **system** apps only | Aether Kernel Manager in `/system_ext/priv-app` declares the tile |
 | Quick Settings profile tile | `TileService` in the app | App change |
@@ -152,7 +153,9 @@ changed by `aetheros/build.sh`; everything else is LineageOS' and AOSP's code
 under their licences. The licences are those of LineageOS:
 <https://lineageos.org/legal>. The Inter font is © The Inter Project Authors,
 under the SIL Open Font License 1.1 (`aetheros/fonts/OFL.txt`; the licence is
-also in the font files' metadata).
+also in the font files' metadata). Lawnchair is free software under the GNU
+GPL 3.0; its source for the preinstalled version is the `v15.0.0-beta3.0` tag
+of <https://github.com/LawnchairLauncher/lawnchair>.
 
 aetherOS collects nothing. The only statistics on the phone are LineageOS'
 own: if *Help improve LineageOS* (shown as "Send anonymous statistics to the
@@ -221,7 +224,7 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 | Entry | Change |
 |---|---|
 | `system.new.dat.br`, `system.transfer.list` | `/system/build.prop`: `ro.build.date`, `ro.build.date.utc` = build time; `/system/etc/security/otacerts.zip` + aetherOS release certificate; hashtree regenerated |
-| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (4 props), 13 overlays, `/etc/fonts_customization.xml` and Inter in `/fonts`, boot (light and dark) and shutdown animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
+| `product.new.dat.br`, `product.transfer.list` | `/etc/build.prop` (4 props), 13 overlays, `/etc/fonts_customization.xml` and Inter in `/fonts`, `/app/Lawnchair`, boot (light and dark) and shutdown animations, `/app/AetherKernelManager`; hashtree regenerated (no FEC; vbmeta has verification disabled) |
 | `boot.img` | aetherKernel Image + DTB; AVB hash footer regenerated with LineageOS' salt and props |
 | `updater-script` | 5 `ui_print` lines |
 | `META-INF/com/android/metadata`, `metadata.pb` | `post-timestamp` = build time; `ota-property-files` recomputed for the new zip |
