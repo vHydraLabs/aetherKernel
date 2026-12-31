@@ -2,6 +2,18 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Next build
+- Hidden apps: the code is now `*code#` (then press call) instead of
+  `*#*#code#*#*`. That call does not go out: aetherSettings cancels it before
+  it reaches the carrier. Other numbers and the carrier's codes work as before.
+  Open aetherSettings once after updating so it takes the call redirection
+  role (it does so by itself).
+- New app icons: frosted glass symbols on gradient squircles, for Phone,
+  Messages, Contacts, Camera, Gallery, Music, Files, Clock, Calendar,
+  Calculator, Browser, Recorder, Settings, Aether Kernel Manager and
+  aetherSettings. After an update without Format Data, Lawnchair can keep
+  showing the old icons from its icon cache (not tested on the phone).
+
 ### Build 20261231-2027
 - Fonts in aetherSettings: Manrope for the system font, Doto (dot matrix,
   round dots) for the lock screen clock. Both SIL Open Font License.

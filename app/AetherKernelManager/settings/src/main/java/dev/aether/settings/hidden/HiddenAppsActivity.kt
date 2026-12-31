@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The hidden apps: opened only by SecretCodeReceiver (not exported). Not in
+ * The hidden apps: opened only by CodeRedirectionService, as root (not exported). Not in
  * recents, no screenshots, and closed as soon as it leaves the screen.
  */
 class HiddenAppsActivity : ComponentActivity() {

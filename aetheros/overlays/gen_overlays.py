@@ -180,8 +180,38 @@ SHORT = {
     "LineageParts.apk": "lineageparts", "Settings.apk": "settings", "AdvancedDisplay.apk": "advanceddisplay",
     "LineageSettingsProvider.apk": "lineagesettings", "Dialer.apk": "dialer",
     "Launcher3QuickStep.apk": "launchername", "Twelve.apk": "twelve", "framework-res.apk": "android",
-    "SystemUI.apk": "systemui",
+    "SystemUI.apk": "systemui", "messaging.apk": "messaging", "Contacts.apk": "contacts",
+    "Aperture.apk": "aperture", "Glimpse.apk": "glimpse", "DocumentsUI.apk": "documentsui",
+    "DeskClock.apk": "deskclock", "Etar.apk": "etar", "ExactCalculator.apk": "calculator",
+    "Jelly.apk": "jelly", "Recorder.apk": "recorder",
 }
+
+# App icons (aetheros/icons, cut from the project's icon sheets by cut_sheets.py):
+# apk -> (icon file, the resources its launcher entries show). Each resource, in
+# every config, becomes an adaptive icon whose background is the overlay's own
+# bitmap (108 dp layer, the icon in its middle 72 dp) and whose foreground is empty.
+ICONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "icons")
+APP_ICONS = {
+    "Dialer.apk": ("phone", ["mipmap/ic_launcher"]),
+    "messaging.apk": ("messages", ["mipmap/ic_launcher"]),
+    "Contacts.apk": ("contacts", ["mipmap/ic_launcher"]),
+    "Aperture.apk": ("camera", ["mipmap/ic_launcher"]),
+    "Glimpse.apk": ("gallery", ["mipmap/ic_launcher"]),
+    "Twelve.apk": ("music", ["mipmap/ic_launcher"]),
+    "DocumentsUI.apk": ("files", ["mipmap/ic_launcher", "drawable/launcher_icon"]),
+    "DeskClock.apk": ("clock", ["mipmap/ic_launcher"]),
+    "Etar.apk": ("calendar", ["mipmap/ic_launcher", "mipmap/ic_launcher_round"]),
+    "ExactCalculator.apk": ("calculator", ["mipmap/ic_launcher"]),
+    "Jelly.apk": ("browser", ["mipmap/ic_launcher"]),
+    "Recorder.apk": ("recorder", ["mipmap/ic_launcher"]),
+    "Settings.apk": ("settings", ["drawable/ic_launcher_settings"]),
+}
+ICON_RES = "aetheros_app_icon"
+ADAPTIVE_ICON = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                 f'    <background android:drawable="@drawable/{ICON_RES}" />\n'
+                 '    <foreground android:drawable="@android:color/transparent" />\n'
+                 '</adaptive-icon>\n')
 
 # Quick Settings tiles (SystemUI CommonTileDefaults, lineage-24.0): LineageOS draws
 # an off tile as a pill and an on tile as a 24 dp rounded rectangle, and morphs
@@ -450,6 +480,17 @@ def main():
              vector(24, 24, 24, 24, [(on_theme, mark_path((3, 3, 21, 21)))]))
     add_file("Twelve.apk", "drawable/ic_lineage_library", "ic_lineage_library.xml",
              vector(24, 24, 24, 24, [("@android:color/white", mark_path((3, 3, 21, 21)))], tint="#ff000000"))
+
+    # App icons.
+    for apk, (icon, resources) in APP_ICONS.items():
+        if apk not in rom.apks:
+            sys.exit(f"{apk} missing from {o.apks}")
+        if rom.configs(apk, f"drawable/{ICON_RES}"):
+            sys.exit(f"{apk} already has drawable/{ICON_RES}")
+        data = open(os.path.join(ICONS_DIR, icon + ".webp"), "rb").read()
+        files.setdefault(apk, {})[f"drawable-nodpi/{ICON_RES}.webp"] = data
+        for r in resources:
+            add_file(apk, r, r.split("/")[1] + ".xml", ADAPTIVE_ICON)
 
     # Setup wizard welcome animation (Lottie, played in a loop by the welcome screen).
     import json

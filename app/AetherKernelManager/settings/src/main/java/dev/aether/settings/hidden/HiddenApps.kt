@@ -14,8 +14,8 @@ import java.security.MessageDigest
  * is kept. The list of hidden apps is /data/adb/aetheros/hidden-apps.list
  * (root only), which a Magisk service.d script re-applies at each boot.
  *
- * The list is opened from the Phone app with the Android secret code
- * *#*#<code>#*#* (SecretCodeReceiver); only a hash of the code is stored.
+ * The list is opened from the Phone app: *<code># and call
+ * (CodeRedirectionService, which cancels that call); only a hash of the code is stored.
  * "Open" unhides the app and starts it; a root watcher hides it again as soon
  * as the screen turns off.
  */
@@ -25,6 +25,23 @@ object HiddenApps {
     const val LIST = "/data/adb/aetheros/hidden-apps.list"
     const val BOOT_SCRIPT = "/data/adb/service.d/aetheros-hidden-apps.sh"
     val CODE = Regex("[0-9]{4,10}")
+    private val DIALED = Regex("""\*([0-9]{4,10})#""")
+    const val ROLE = "android.app.role.CALL_REDIRECTION"
+
+    /** The code in a dialled *<code>#, or null for anything else. */
+    fun dialedCode(number: String?): String? = number?.let { DIALED.matchEntire(it.trim()) }?.groupValues?.get(1)
+
+    /** Holds (or gives up) the call redirection role, which lets CodeRedirectionService see *<code>#. */
+    fun setRole(c: Context, shell: RootShell, hold: Boolean): String? {
+        val r = shell.run("cmd role ${if (hold) "add-role-holder" else "remove-role-holder"} --user 0 $ROLE ${c.packageName}")
+        return if (r.exitCode == 0) null else r.output.ifBlank { "error ${r.exitCode}" }
+    }
+
+    /** Opens the hidden apps list (from a service: as root, so no background start limit applies). */
+    fun openList(shell: RootShell): String? {
+        val r = shell.run("am start -n dev.aether.settings/.hidden.HiddenAppsActivity -f 0x34000000 --ez ${HiddenAppsActivity.EXTRA_UNLOCKED} true")
+        return if (r.exitCode == 0) null else r.output.ifBlank { "error ${r.exitCode}" }
+    }
 
     /** Codes Android or the phone already use: keep away from them. */
     private val TAKEN = setOf("4636", "225", "426", "8255", "232339", "0000", "1234")
@@ -59,6 +76,7 @@ exit 0
                 "echo $b64 | base64 -d > $BOOT_SCRIPT.tmp && chmod 755 $BOOT_SCRIPT.tmp && mv -f $BOOT_SCRIPT.tmp $BOOT_SCRIPT"
         )
         if (r.exitCode != 0) return r.output.ifBlank { "error ${r.exitCode}" }
+        setRole(c, shell, true)?.let { return "no se pudo activar el código en Teléfono: $it" }
         prefs(c).edit().putString(KEY_HASH, sha(code)).apply()
         return null
     }
@@ -68,6 +86,7 @@ exit 0
         for (p in hidden(shell)) shell.run("pm unhide ${RootShell.quote(p)}")
         val r = shell.run("rm -f $LIST $BOOT_SCRIPT")
         if (r.exitCode != 0) return r.output.ifBlank { "error ${r.exitCode}" }
+        setRole(c, shell, false)
         prefs(c).edit().remove(KEY_HASH).apply()
         return null
     }

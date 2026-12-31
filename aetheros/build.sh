@@ -159,8 +159,11 @@ dumpf system /system/app/AdvancedDisplay/AdvancedDisplay.apk AdvancedDisplay.apk
 for a in LineageSetupWizard Updater LineageParts Settings LineageSettingsProvider Launcher3QuickStep SystemUI; do
   dumpf system_ext /priv-app/$a/$a.apk $a.apk
 done
-dumpf product /priv-app/Dialer/Dialer.apk Dialer.apk
-dumpf product /app/Twelve/Twelve.apk Twelve.apk
+dumpf system /system/priv-app/DocumentsUI/DocumentsUI.apk DocumentsUI.apk
+for a in Dialer Contacts; do dumpf product /priv-app/$a/$a.apk $a.apk; done
+for a in Twelve messaging Aperture Glimpse DeskClock Etar ExactCalculator Jelly Recorder; do
+  dumpf product /app/$a/$a.apk $a.apk
+done
 debugfs -R "rdump /overlay $W/rom-overlays/product" "$W/product.img" 2>/dev/null
 debugfs -R "rdump /overlay $W/rom-overlays/system_ext" "$W/system_ext.img" 2>/dev/null
 mkdir -p "$W/vendor-fs"
@@ -240,7 +243,7 @@ python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickS
   --rom-overlays "$W/rom-overlays" --out "$W/overlays" \
   --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
 n=$(ls "$W"/overlays/*.apk | wc -l)
-[ "$n" -eq 14 ] || die "expected 14 overlays, got $n"
+[ "$n" -eq 24 ] || die "expected 24 overlays, got $n"
 
 # Partition editing: open (strip the AVB footer), queue debugfs commands, close
 # (write, e2fsck, read back, hashtree footer with LineageOS' salt, transfer list,

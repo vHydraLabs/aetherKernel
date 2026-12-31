@@ -231,7 +231,7 @@ private fun PrivateDnsSection(shell: RootShell) {
     error?.let { Banner("No se pudo cambiar: $it", Icons.Rounded.Info, c.red) }
 }
 
-/** Ocultar apps: set the code; the hidden apps open from the Phone app with *#*#code#*#*. */
+/** Ocultar apps: set the code; the hidden apps open from the Phone app with *code# and call. */
 @Composable
 private fun HiddenAppsSection(shell: RootShell) {
     val c = Ios.colors
@@ -244,11 +244,15 @@ private fun HiddenAppsSection(shell: RootShell) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val H = dev.aether.settings.hidden.HiddenApps
+    // A code set before *code# existed: take the role now, so *code# works.
+    LaunchedEffect(enabled) {
+        if (enabled) withContext(Dispatchers.IO) { H.setRole(context, shell, true) }
+    }
 
     InsetGroup(
         header = "Privacidad",
-        footer = "Las apps ocultas no aparecen en el inicio. Para verlas y abrirlas, marcá *#*# + tu código + #*#* " +
-            "en la app Teléfono. Necesita root.",
+        footer = "Las apps ocultas no aparecen en el inicio. Para verlas y abrirlas, marcá * + tu código + # " +
+            "en la app Teléfono y tocá llamar: esa llamada no sale. Necesita root.",
     ) {
         item(inset = 20.dp) {
             ListRow("Ocultar apps", value = if (enabled) "Activado" else "Desactivado", chevron = !editing,
@@ -280,7 +284,7 @@ private fun HiddenAppsSection(shell: RootShell) {
             })
     }
     justSet?.let {
-        Banner("Listo. Para abrir las apps ocultas, marcá *#*#$it#*#* en Teléfono. No se vuelve a mostrar: anotalo.",
+        Banner("Listo. Para abrir las apps ocultas, marcá *$it# en Teléfono y tocá llamar. No se vuelve a mostrar: anotalo.",
             Icons.Rounded.Info)
     }
     error?.let { Banner(it, Icons.Rounded.Info, c.red) }
