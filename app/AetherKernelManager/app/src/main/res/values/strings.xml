@@ -2,4 +2,6 @@
     <string name="app_name">Aether Kernel Manager</string>
     <string name="udfps_title">Estilo de huella</string>
     <string name="udfps_summary">Ícono del sensor de huellas en la pantalla de bloqueo</string>
+    <string name="aod_title">AOD con sujeto</string>
+    <string name="aod_summary">Una foto tuya en la pantalla de bloqueo; en la pantalla siempre encendida, solo su sujeto</string>
 </resources>

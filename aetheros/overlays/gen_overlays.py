@@ -450,6 +450,18 @@ def main():
     report.append("org.lineageos.setupwizard      color/sud_system_background_surface      night: #000000 (AMOLED)")
     report.append("org.lineageos.setupwizard      raw/lottie_welcome                        night (white)")
 
+    # AOD with the subject of a photo: SystemUI keeps a wallpaper that supports
+    # ambient mode on screen during AOD only when this is true (WallpaperRepository,
+    # lineage-24.0). Image wallpapers do not support it, so they are not affected;
+    # aetherOS' subject wallpaper (Aether Kernel Manager) does.
+    res = "bool/config_dozeSupportsAodWallpaper"
+    if rom.configs("framework-res.apk", res) != {""}:
+        sys.exit(f"framework-res: {res} configs changed: {rom.configs('framework-res.apk', res)}")
+    files.setdefault("framework-res.apk", {})["values/aetheros_bools.xml"] = (
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        '    <bool name="config_dozeSupportsAodWallpaper">true</bool>\n</resources>\n')
+    report.append("android                        bool/config_dozeSupportsAodWallpaper       true")
+
     # Build one overlay per target.
     built = []
     for apk in sorted(set(want) | set(files)):
@@ -476,10 +488,15 @@ def main():
         for rel in files.get(apk, {}):
             kind_cfg, fname = rel.split("/")
             kind, _, cfg = kind_cfg.partition("-")
+            if kind == "values":         # a values file: its resources are checked below
+                continue
             res = f"{kind}/{os.path.splitext(fname)[0]}"
             gcfgs = {re.sub(r"-v\d+$", "", c) for c in got.res.get(res, {})}
             if cfg not in gcfgs and not any(c.startswith(cfg) for c in gcfgs):
                 sys.exit(f"{out_apk}: {res} has no {cfg or 'default'} config ({sorted(gcfgs)})")
+        if apk == "framework-res.apk":
+            if got.res.get("bool/config_dozeSupportsAodWallpaper") != {"": "true"}:
+                sys.exit(f"{out_apk}: config_dozeSupportsAodWallpaper does not read back as true")
         if got.target != rom.apks[apk].package:
             sys.exit(f"{out_apk}: targets {got.target}")
         if apk == "LineageSetupWizard.apk":

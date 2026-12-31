@@ -9,6 +9,10 @@
   estrellas, Halo (still images, white), or LineageOS'. Chosen in Settings >
   Display > Lock screen > Estilo de huella, or in Aether Kernel Manager >
   System; needs root.
+- AOD with the subject of your photo: choose a photo in Settings > Display >
+  Lock screen > AOD con sujeto; the subject is cut out on the phone (no
+  network) and, with Always-on Display on, it is all the AOD shows besides
+  the clock and notifications.
 - The aetherOS sounds of build 1826 are removed: LineageOS' default ringtone,
   notification and alarm sounds are back. Phones that picked one of them fall
   back to the default sound.
