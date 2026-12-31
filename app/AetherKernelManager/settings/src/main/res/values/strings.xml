@@ -4,6 +4,6 @@
     <string name="aod_title">AOD con sujeto</string>
     <string name="aod_summary">Una foto tuya en la pantalla de bloqueo; en la pantalla siempre encendida, solo su sujeto</string>
     <string name="aether_settings_title" translatable="false">aetherSettings</string>
-    <string name="aether_settings_summary">Fuentes, ocultar apps, estilo de huella y AOD con sujeto</string>
+    <string name="aether_settings_summary">Fuentes, límite de carga, DNS privado, apps ocultas y pantalla de bloqueo</string>
     <string name="hidden_title">Apps ocultas</string>
 </resources>

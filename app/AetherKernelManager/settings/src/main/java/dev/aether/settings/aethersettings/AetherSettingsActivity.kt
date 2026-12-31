@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import dev.aether.settings.aethersettings.AetherFonts.Face
+import dev.aether.settings.battery.ChargeLimit
+import dev.aether.settings.net.PrivateDns
 
 /** "aetherSettings": an entry on the Settings home page (and in the app's System tab). */
 class AetherSettingsActivity : ComponentActivity() {
@@ -112,6 +114,8 @@ private fun AetherSettingsScreen(shell: RootShell) {
                 error?.let { Banner("No se pudo guardar: $it", Icons.Rounded.Info, c.red) }
             }
         }
+        ChargeLimitSection(shell)
+        PrivateDnsSection(shell)
         HiddenAppsSection(shell)
         InsetGroup(header = "Pantalla de bloqueo") {
             item(inset = 58.dp) {
@@ -153,6 +157,94 @@ private fun FaceGroup(header: String, footer: String, faces: List<Face>, current
             Text("${face.label}: 12:45 · Ajustes", fontFamily = fam, fontSize = 20.sp, color = c.secondaryLabel)
         }
     }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val c = Ios.colors
+    ListRow(label, enabled = enabled, onClick = onClick, trailing = {
+        Box(Modifier.size(22.dp)) { if (checked) Icon(Icons.Rounded.Check, null, tint = c.accent) }
+    })
+}
+
+/** Límite de carga: the battery driver's batt_full_capacity, again at every boot. */
+@Composable
+private fun ChargeLimitSection(shell: RootShell) {
+    val c = Ios.colors
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<ChargeLimit.State?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { state = withContext(Dispatchers.IO) { ChargeLimit.read(shell) } }
+
+    when (val s = state) {
+        null -> {}
+        ChargeLimit.State.NoRoot ->
+            Banner("El límite de carga necesita acceso root (Magisk o KernelSU).", Icons.Rounded.Info, c.orange)
+        ChargeLimit.State.NotSupported ->
+            Banner("Este kernel no tiene el control de carga de la batería (batt_full_capacity).", Icons.Rounded.Info, c.orange)
+        is ChargeLimit.State.Ready -> InsetGroup(
+            header = "Límite de carga",
+            footer = "Deja de cargar al llegar al límite y vuelve a cargar al bajar un 2 %. Con el cargador puesto, " +
+                "el teléfono funciona con la energía del cargador. Si la batería ya está por encima, baja sola hasta " +
+                "el límite. Cargar menos de 100 % hace que la batería envejezca más despacio. Se mantiene al reiniciar.",
+        ) {
+            ChargeLimit.CHOICES.forEach { v ->
+                item(inset = 20.dp) {
+                    CheckRow(if (v == 0) "Sin límite (100 %)" else "$v %", checked = v == s.limit, enabled = !busy) {
+                        if (v == s.limit && v == s.atBoot) return@CheckRow
+                        busy = true
+                        scope.launch {
+                            error = withContext(Dispatchers.IO) { ChargeLimit.apply(shell, v) }
+                            state = withContext(Dispatchers.IO) { ChargeLimit.read(shell) }
+                            busy = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+    error?.let { Banner("No se pudo cambiar: $it", Icons.Rounded.Info, c.red) }
+}
+
+/** DNS privado: Android's Private DNS setting, with two well-known servers. */
+@Composable
+private fun PrivateDnsSection(shell: RootShell) {
+    val c = Ios.colors
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<PrivateDns.State?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { state = withContext(Dispatchers.IO) { PrivateDns.read(shell) } }
+
+    when (val s = state) {
+        null -> {}
+        PrivateDns.State.NoRoot ->
+            Banner("Cambiar el DNS privado desde acá necesita root. También se puede cambiar en Ajustes, en la sección de red (DNS privado).",
+                Icons.Rounded.Info, c.orange)
+        is PrivateDns.State.Ready -> InsetGroup(
+            header = "DNS privado",
+            footer = "Cifra las consultas DNS (DNS sobre TLS) en Wi-Fi y datos móviles. Automático lo usa solo si la red " +
+                "lo ofrece. AdGuard y Quad9 son servicios externos: ven qué sitios se consultan. Si una red no deja " +
+                "llegar al servidor, no hay internet en esa red hasta volver a Automático." +
+                (s.other?.let { " Ahora: $it (elegido en Ajustes)." } ?: ""),
+        ) {
+            PrivateDns.Choice.entries.forEach { choice ->
+                item(inset = 20.dp) {
+                    CheckRow(choice.label, checked = choice == s.choice, enabled = !busy) {
+                        if (choice == s.choice) return@CheckRow
+                        busy = true
+                        scope.launch {
+                            error = withContext(Dispatchers.IO) { PrivateDns.apply(shell, choice) }
+                            state = withContext(Dispatchers.IO) { PrivateDns.read(shell) }
+                            busy = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+    error?.let { Banner("No se pudo cambiar: $it", Icons.Rounded.Info, c.red) }
 }
 
 /** Ocultar apps: set the code; the hidden apps open from the Phone app with *#*#code#*#*. */

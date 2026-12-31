@@ -3,6 +3,11 @@
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
 ### Next build
+- Charge limit in aetherSettings: no limit, 80, 85 or 90 %, with the battery
+  driver's own control (stops at the limit, charges again 2 % below), kept
+  across reboots. Needs root.
+- Private DNS in aetherSettings: Automático, Desactivado, AdGuard or Quad9
+  (Android's DNS over TLS setting). Needs root.
 - Fixed: aetherSettings, Estilo de huella and AOD con sujeto crashed the app
   ("Unable to find explicit activity class"). Android kept the parsed
   manifest of the previous Aether Kernel Manager, because every aetherOS

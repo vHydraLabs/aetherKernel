@@ -48,7 +48,7 @@ object AetherFonts {
     fun script(system: Face, clock: Face): String = buildString {
         append("#!/system/bin/sh\n")
         append("$MARK system=${system.key} clock=${clock.key}\n")
-        append("# aetherOS fonts, written by Aether Kernel Manager (aetherSettings).\n")
+        append("# aetherOS fonts, written by aetherSettings.\n")
         append("# To go back to Inter, delete this file (from TWRP too: /data/adb/post-fs-data.d/).\n")
         append("F=$FONTS\n")
         append("m() { [ -f \"\$F/\$1\" ] && [ -f \"\$F/\$2\" ] && mount -o bind \"\$F/\$1\" \"\$F/\$2\"; }\n")
