@@ -299,7 +299,11 @@ debugfs -R "cat /etc/fonts_customization.xml" "$W/product.img" > "$W/fonts_custo
 debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || die "product has no /fonts"
 python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
 put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
-for f in InterVariable.ttf InterVariable-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+for f in InterVariable.ttf InterVariable-Italic.ttf Fraunces.ttf Fraunces-Italic.ttf \
+         Newsreader.ttf Newsreader-Italic.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+# The lock screen/AOD clock's own file (Inter until a clock font is chosen in
+# Aether Kernel Manager > aetherSettings, which bind-mounts another over it at boot).
+put product "$A/fonts/InterVariable.ttf" /fonts/AetherClock.ttf
 mkd product /app/Lawnchair
 put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk
 # Lawnchair as the default home app on a new install (or after Format Data):

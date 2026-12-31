@@ -4,4 +4,6 @@
     <string name="udfps_summary">Ícono del sensor de huellas en la pantalla de bloqueo</string>
     <string name="aod_title">AOD con sujeto</string>
     <string name="aod_summary">Una foto tuya en la pantalla de bloqueo; en la pantalla siempre encendida, solo su sujeto</string>
+    <string name="aether_settings_title" translatable="false">aetherSettings</string>
+    <string name="aether_settings_summary">Fuentes, estilo de huella y AOD con sujeto</string>
 </resources>

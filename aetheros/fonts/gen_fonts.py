@@ -25,6 +25,11 @@ import sys
 import xml.etree.ElementTree as ET
 
 REGULAR, ITALIC = "InterVariable.ttf", "InterVariable-Italic.ttf"
+# The clock families (google-sans-clock, google-sans-flex-clock: the lock screen
+# and AOD clock) get their own file, a copy of Inter, so the clock font can be
+# chosen apart from the system font: Aether Kernel Manager bind-mounts Fraunces
+# or Newsreader over CLOCK (and over REGULAR/ITALIC) at boot, before zygote.
+CLOCK = "AetherClock.ttf"
 OPSZ = (14.0, 32.0)
 
 
@@ -32,7 +37,7 @@ def font_el(weight, style, wght=None, opsz=None):
     """weight None: a font with no weight or style (the clock families, whose
     weight SystemUI animates at run time): none is set here either."""
     f = ET.Element("font", {} if weight is None else {"weight": str(weight), "style": style})
-    f.text = ITALIC if style == "italic" else REGULAR
+    f.text = CLOCK if weight is None else ITALIC if style == "italic" else REGULAR
     if weight is not None or wght is not None:
         ET.SubElement(f, "axis", {"tag": "wght", "stylevalue": str(wght if wght is not None else weight)})
     if opsz is not None:
@@ -83,8 +88,11 @@ def check(tree):
             sys.exit(f"family {n} defined twice")
         seen.add(n)
         for f in fam.findall("font"):
-            if f.text not in (REGULAR, ITALIC) or not 100 <= int(f.get("weight", "400")) <= 1000:
+            if f.text not in (REGULAR, ITALIC, CLOCK) or not 100 <= int(f.get("weight", "400")) <= 1000:
                 sys.exit(f"family {n}: bad font {f.attrib} {f.text}")
+    clocks = {f.get("name") for f in tree.findall("family") if any(x.text == CLOCK for x in f.findall("font"))}
+    if clocks != {"google-sans-clock", "google-sans-flex-clock"}:
+        sys.exit(f"clock file used by {sorted(clocks)}, expected the two clock families")
     return len(seen)
 
 

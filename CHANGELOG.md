@@ -7,12 +7,15 @@
   default home app on a new install; a phone that already has one keeps it.
 - Fingerprint icon styles for the lock screen: Remolino, Burbuja, Polvo de
   estrellas, Halo (still images, white), or LineageOS'. Chosen in Settings >
-  Display > Lock screen > Estilo de huella, or in Aether Kernel Manager >
-  System; needs root.
-- AOD with the subject of your photo: choose a photo in Settings > Display >
-  Lock screen > AOD con sujeto; the subject is cut out on the phone (no
+  aetherSettings > Estilo de huella, or in Aether Kernel Manager > System;
+  needs root.
+- AOD with the subject of your photo: choose a photo in Settings >
+  aetherSettings > AOD con sujeto; the subject is cut out on the phone (no
   network) and, with Always-on Display on, it is all the AOD shows besides
   the clock and notifications.
+- aetherSettings, a new entry on the Settings home page: clock font (lock
+  screen and AOD) and system font, each Inter, Fraunces or Newsreader;
+  applied at the next reboot, needs root (Magisk or KernelSU).
 - The aetherOS sounds of build 1826 are removed: LineageOS' default ringtone,
   notification and alarm sounds are back. Phones that picked one of them fall
   back to the default sound.

@@ -33,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Opened from Settings > Display > Lock screen, and from the app's System tab. */
+/** Opened from aetherSettings (Settings home page) and from the app's System tab. */
 class FingerprintStyleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

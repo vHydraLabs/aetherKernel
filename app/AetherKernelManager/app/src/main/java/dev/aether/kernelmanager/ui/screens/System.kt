@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Storage
@@ -88,6 +89,17 @@ fun SystemScreen(
                     onClick = {
                         context.startActivity(android.content.Intent(context,
                             dev.aether.kernelmanager.udfps.FingerprintStyleActivity::class.java))
+                    },
+                )
+            }
+            item(inset = 58.dp) {
+                ListRow(
+                    "aetherSettings",
+                    icon = Icons.Rounded.TextFields,
+                    chevron = true,
+                    onClick = {
+                        context.startActivity(android.content.Intent(context,
+                            dev.aether.kernelmanager.aethersettings.AetherSettingsActivity::class.java))
                     },
                 )
             }
