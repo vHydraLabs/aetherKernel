@@ -2,7 +2,7 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
-### Next build
+### Build 20261231-2205
 - Hidden apps: the code is now `*code#` (then press call) instead of
   `*#*#code#*#*`. That call does not go out: aetherSettings cancels it before
   it reaches the carrier. Other numbers and the carrier's codes work as before.
