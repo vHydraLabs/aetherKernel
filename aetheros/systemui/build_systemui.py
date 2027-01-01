@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Build aetherOS' SystemUI: LineageOS' SystemUI.apk with the code changes of
+patches.py, signed with aetherOS' platform key.
+
+Only classes*.dex change: every other entry of the APK (resources, manifest,
+native libraries) is copied byte for byte, so the overlays apply as before.
+
+usage: build_systemui.py --apk SystemUI.apk --smali-tools DIR --key platform.pk8
+                         --cert platform.x509.pem --build-tools DIR --out OUT.apk
+"""
+import argparse
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from patches import PATCHES  # noqa: E402
+
+
+def run(*cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"build_systemui: {os.path.basename(cmd[0])} {' '.join(cmd[1:4])} failed:\n"
+                 f"{(r.stderr or r.stdout)[-1500:]}")
+    return r.stdout
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for a in ("apk", "smali-tools", "key", "cert", "build-tools", "out"):
+        ap.add_argument("--" + a, required=True)
+    o = ap.parse_args()
+    cp = os.path.join(o.smali_tools, "*")
+    java = ["java", "-Xmx6g", "-cp", cp]
+    work = tempfile.mkdtemp(prefix="systemui-")
+
+    with zipfile.ZipFile(o.apk) as z:
+        dexes = sorted((n for n in z.namelist() if re.fullmatch(r"classes\d*\.dex", n)),
+                       key=lambda n: int(re.sub(r"\D", "", n) or 1))
+        if not dexes:
+            sys.exit("build_systemui: no classes.dex in the APK")
+        for d in dexes:
+            z.extract(d, work)
+
+    # Disassemble, patch, reassemble.
+    src = {}
+    for d in dexes:
+        out = os.path.join(work, "smali", d[:-4])
+        run(*java, "com.android.tools.smali.baksmali.Main", "d", "-o", out, os.path.join(work, d))
+        src[d] = out
+    done = {}
+    for rel, old, new, why in PATCHES:
+        hits = [d for d in dexes if os.path.exists(os.path.join(src[d], rel))]
+        if len(hits) != 1:
+            sys.exit(f"build_systemui: {rel} found in {len(hits)} dex files")
+        path = os.path.join(src[hits[0]], rel)
+        text = open(path).read()
+        if text.count(old) != 1:
+            sys.exit(f"build_systemui: {rel}: the text to change ({why}) occurs {text.count(old)} times, "
+                     "expected once: is this the SystemUI the patches were written for?")
+        open(path, "w").write(text.replace(old, new))
+        done.setdefault(hits[0], []).append(why)
+        print(f"build_systemui: {rel}: {why}")
+    new_dex = {}
+    for d in dexes:
+        if d not in done:
+            continue
+        out = os.path.join(work, "new-" + d)
+        # API 34: the dex format version LineageOS' SystemUI loads with (dex 039/040);
+        # smali 3.0.10 knows no API 37 dex version.
+        run(*java, "com.android.tools.smali.smali.Main", "a", "--api", "34", "-o", out, src[d])
+        new_dex[d] = out
+        # Read back: the patched file, disassembled again, holds every change.
+        back = os.path.join(work, "back-" + d[:-4])
+        run(*java, "com.android.tools.smali.baksmali.Main", "d", "-o", back, out)
+        for rel, old, new, why in PATCHES:
+            p = os.path.join(back, rel)
+            if os.path.exists(p):
+                first = new.strip().splitlines()[0].split("#")[0].strip()
+                if first not in open(p).read():
+                    sys.exit(f"build_systemui: {rel} does not read back with its change ({why})")
+        n_orig = len(glob.glob(os.path.join(src[d], "**", "*.smali"), recursive=True))
+        n_back = len(glob.glob(os.path.join(back, "**", "*.smali"), recursive=True))
+        if n_orig != n_back:
+            sys.exit(f"build_systemui: {d}: {n_orig} classes before, {n_back} after")
+
+    # New APK: the same entries in the same order and with the same compression,
+    # only the patched dex files replaced; then aligned and signed.
+    unsigned = os.path.join(work, "unsigned.apk")
+    with zipfile.ZipFile(o.apk) as zi, zipfile.ZipFile(unsigned, "w") as zo:
+        for info in zi.infolist():
+            if info.filename.startswith("META-INF/") and re.search(r"\.(SF|RSA|DSA|EC|MF)$", info.filename):
+                continue
+            data = open(new_dex[info.filename], "rb").read() if info.filename in new_dex else zi.read(info)
+            ni = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+            ni.compress_type = info.compress_type
+            ni.external_attr = info.external_attr
+            ni.create_system = info.create_system
+            zo.writestr(ni, data)
+    aligned = os.path.join(work, "aligned.apk")
+    run(os.path.join(o.build_tools, "zipalign"), "-f", "-P", "16", "4", unsigned, aligned)
+    run(os.path.join(o.build_tools, "apksigner"), "sign", "--key", o.key, "--cert", o.cert,
+        "--v1-signing-enabled", "false", "--v2-signing-enabled", "false",
+        "--v3-signing-enabled", "true", "--v4-signing-enabled", "false", "--out", o.out, aligned)
+    run(os.path.join(o.build_tools, "zipalign"), "-c", "-P", "16", "4", o.out)
+    certs = run(os.path.join(o.build_tools, "apksigner"), "verify", "--print-certs", o.out)
+    want = run("openssl", "x509", "-in", o.cert, "-noout", "-fingerprint", "-sha256").split("=")[1].strip()
+    if want.replace(":", "").lower() not in certs.replace(":", "").lower():
+        sys.exit("build_systemui: the new APK is not signed with the platform key")
+    with zipfile.ZipFile(o.apk) as zi, zipfile.ZipFile(o.out) as zo:
+        a = {i.filename: (i.CRC, i.compress_type) for i in zi.infolist() if not i.filename.startswith("META-INF/")}
+        b = {i.filename: (i.CRC, i.compress_type) for i in zo.infolist() if not i.filename.startswith("META-INF/")}
+        if set(a) != set(b) or any(a[n] != b[n] for n in a if n not in new_dex):
+            sys.exit("build_systemui: entries other than the patched dex files changed")
+    shutil.rmtree(work)
+    print(f"build_systemui: {o.out}: {sum(len(v) for v in done.values())} changes in "
+          f"{', '.join(sorted(done))}")
+
+
+if __name__ == "__main__":
+    main()

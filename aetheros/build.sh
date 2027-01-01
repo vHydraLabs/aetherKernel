@@ -361,6 +361,46 @@ open_part system_ext
 resign system_ext
 close_part system_ext
 
+step "aetherOS SystemUI (code changes, Magisk module)"
+# LineageOS' SystemUI with aetherOS' smali patches (aetheros/systemui/patches.py),
+# signed with the platform key, shipped as a Magisk module that the zip installs
+# (flash.sh): the Magisk app can turn it off, and it turns itself off on a crash
+# loop or on another system. smali/baksmali: Google's, pinned with their
+# dependencies (aetheros/systemui/smali.deps).
+mkdir -p "$W/dl/smali"
+while read -r g a v sum; do
+  case "$g" in ''|'#'*) continue;; esac
+  f="$W/dl/smali/$a-$v.jar"
+  [ -s "$f" ] && echo "$sum  $f" | sha256sum -c --quiet 2>/dev/null && continue
+  rel="${g//.//}/$a/$v/$a-$v.jar"
+  case "$g" in
+    com.android.tools.*) curl -fsSL --retry 4 --retry-delay 5 -o "$f" "https://dl.google.com/android/maven2/$rel" ;;
+    # Maven Central, or the Gradle plugin portal's copy of it when Central refuses (429)
+    *) curl -fsSL --retry 2 --retry-delay 5 -o "$f" "https://repo1.maven.org/maven2/$rel" ||
+       curl -fsSL --retry 4 --retry-delay 5 -o "$f" "https://plugins.gradle.org/m2/$rel" ;;
+  esac || die "download of $a $v failed"
+  echo "$sum  $f" | sha256sum -c --quiet || die "$a-$v.jar differs from the pinned one"
+done < "$A/systemui/smali.deps"
+python3 -I "$A/systemui/build_systemui.py" --apk "$W/apks/SystemUI.apk" --smali-tools "$W/dl/smali" \
+  --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" --build-tools "$BT" \
+  --out "$W/SystemUI-aetheros.apk" || die "aetherOS SystemUI build failed"
+rm -rf "$W/sysui-module" && mkdir -p "$W/sysui-module/system/system_ext/priv-app/SystemUI"
+cp "$W/SystemUI-aetheros.apk" "$W/sysui-module/system/system_ext/priv-app/SystemUI/SystemUI.apk"
+touch "$W/sysui-module/system/system_ext/priv-app/SystemUI/.replace"   # no stale oat/ next to it
+cp "$A/systemui/module/post-fs-data.sh" "$A/systemui/module/service.sh" "$W/sysui-module/"
+cat > "$W/sysui-module/module.prop" <<EOP
+id=aetheros-systemui
+name=aetherOS SystemUI
+version=$BUILD_ID
+versionCode=$BUILD_TS
+author=aetherOS
+description=SystemUI with aetherOS' changes (ColorOS-style brightness slider). Turn it off here to go back to LineageOS' SystemUI.
+aetherosFingerprint=$sysfp_new
+EOP
+(cd "$W/sysui-module" && rm -f "$W/z/aetheros/magisk/aetheros-systemui.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-systemui.zip" .)
+MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
+echo "aetherOS SystemUI module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-systemui.zip") bytes"
+
 step "product"
 open_part product
 debugfs -R "cat /etc/build.prop" "$W/product.img" > "$W/build.prop"

@@ -137,8 +137,8 @@ tree's `rro_overlays` use. None of the target packages below declares
 | LineageParts, Settings, AdvancedDisplay, LineageSettingsProvider, Dialer, launcher name | strings that name LineageOS | RRO, every locale; the launcher is "aether Launcher" |
 | Updater name, header, list entries | `Updater` `brand_name`, `header_build_version`, `list_build_version*` | RRO |
 | Updater server | `Updater` `updater_server_url` = `https://download.lineageos.org/api/v2/devices/{device}/builds` | RRO → our JSON in the same API v2 format (GitHub Releases) |
-| Boot animation | `/product/media/bootanimation.zip`, `bootanimation-dark.zip` (`vendor/lineage/bootanimation`: stored zip, `desc.txt` "W H 60" + `part0..2`) | Replaced by `aetheros/bootanimation/gen_bootanimation.py`: "aether" in Inter Display Light (SIL OFL) with a highlight sweep, 1080x360 at 30 fps, loops until boot completes; then an outro (part `c 1`): the word turns white, grows a little and fades into black (0.8 s) |
-| Shutdown / reboot animation | none in LineageOS; `bootanimation` plays `/product/media/shutdownanimation.zip` when init runs it at shutdown, which it does only with `ro.init.shutdown_animation=true` (`system/core/init/reboot.cpp`) | `shutdownanimation.zip` from the same script: the word fades in, the light sweeps back right to left, it dims to black (2.2 s), then black until the screen goes off; the prop is added to `/product/etc/build.prop` |
+| Boot animation | `/product/media/bootanimation.zip`, `bootanimation-dark.zip` (`vendor/lineage/bootanimation`: stored zip, `desc.txt` "W H 60" + `part0..2`) | Replaced by `aetheros/bootanimation/gen_bootanimation.py` (everything drawn by the script; Inter Display Light, SIL OFL), 1080x2400 at 60 fps, each frame stored cropped to what it shows (`trim.txt`, so the loop's 84 frames, which bootanimation keeps as textures, take 5 MiB): "aetherOS" fades in, each half of the word gathers and melts into a dot (part0, `c 1`); two white dots circle each other in depth and join like liquid where they cross (part1, loops until boot completes); then they run into one dot, it opens into four that turn, the four run together into a glowing rounded square that grows until its white covers the screen (part2, `c 1`); white (part3, background `#ffffff`, 0.15 s), then the lock screen |
+| Shutdown / reboot animation | none in LineageOS; `bootanimation` plays `/product/media/shutdownanimation.zip` when init runs it at shutdown, which it does only with `ro.init.shutdown_animation=true` (`system/core/init/reboot.cpp`) | `shutdownanimation.zip` from the same script: a dot appears, opens into two that turn half a circle, they join again and the dot shrinks away (1.4 s), then black until the screen goes off; the prop is added to `/product/etc/build.prop` |
 | Wallpaper | framework `drawable/default_wallpaper`; LineageOS' product overlay (priority 1) defines it for `television`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi`, `nodpi`, `sw600dp-nodpi`, `sw720dp-nodpi` | `aetheros/wallpaper/gen_wallpaper.py` from `copacabana.jpg`: the photo across the middle, progressive blur to the edges; overlay at priority 10 with the same image in **every** one of those configurations (the first build had only `nodpi`, and the phone picked LineageOS' `xxhdpi` one) |
 | System font | `/system/etc/fonts.xml` (`sans-serif` = Roboto) and LineageOS' `/product/etc/fonts_customization.xml` (Google Sans Flex: `google-sans*`, the `variable-*` type scale, clock fonts), which overrides system families of the same name (`FontListParser`) | `/product/etc/fonts_customization.xml` from `aetheros/fonts/gen_fonts.py`: every LineageOS family and alias kept with its weights, styles and fallbacks, each font pointed at Inter (variable, SIL OFL 1.1, `aetheros/fonts/OFL.txt`; `wght` kept, `opsz` clamped to 14–32, other axes dropped), plus `sans-serif` in Inter 100–900 normal and italic, so apps' default text is Inter too. The two clock families (`google-sans-clock`, `google-sans-flex-clock`: SystemUI asks for the latter by name for the lock screen and AOD clock) point at their own file, `AetherClock.ttf`, a copy of Inter. Fonts in `/product/fonts`, with Fraunces and Newsreader (SIL OFL, `aetheros/fonts/OFL-*.txt`); Roboto stays the fallback for characters a font lacks |
 | Root (Magisk) | LineageOS has no root; Magisk is installed by patching `boot` | Magisk 31.1, the official APK of the latest stable release, unmodified (`build.sh` checks its SHA-256 and its author's signing certificate), installed by the aetherOS zip in recovery as its last step, after `boot` and `dtbo` are flashed: `aetheros/magisk/install.sh` and `flash.sh` run Magisk's own installer steps with its `util_functions.sh`, `boot_patch.sh` and busybox, except that Magisk's `addon.d` script is not written to `/system` (aetherOS reinstalls Magisk with every update instead). If it fails, the zip prints so and aetherOS is installed without root. Magisk accepts only an app installed in `/data/app`, so the zip leaves the APK in `/data/adb/aetheros` and a Magisk `service.d` script (`magisk-app.sh`) installs it with `pm install` at the first boot, then removes itself. Without `/data` in recovery (encrypted and not unlocked), the app is installed by hand |
@@ -251,12 +251,38 @@ build therefore signs the whole platform again with aetherOS' own key
   agree within one boot. Not yet tried on the phone: have a backup, and if it does
   not boot, Format Data.
 
+## SystemUI code changes
+
+With the platform key, SystemUI itself can be changed. `aetheros/systemui`:
+
+- `patches.py`: the changes, as exact smali text replacements; each must match
+  exactly once, so a new LineageOS SystemUI stops the build until they are looked
+  at again. Now: the Quick Settings brightness slider as a thick ColorOS-like
+  pill (`BrightnessSliderDimensions.Default`, `InternalDimensions` of
+  `brightness/ui/compose/BrightnessSlider.kt`: track 40 → 52 dp, no thin handle,
+  no gap between the filled part and the rest, track corners 12 → 26 dp, frame
+  corners 24 → 32 dp).
+- `build_systemui.py`: baksmali, patch, smali (Google's smali 3.0.10, with its
+  dependencies pinned by SHA-256 in `smali.deps`), read back, same class count;
+  only `classes*.dex` change, every other APK entry is copied byte for byte
+  (checked); zipalign, v3 signature with the platform key, verified.
+- Shipped as a Magisk module, not in system_ext, so it can be undone from the
+  phone: `/data/adb/modules/aetheros-systemui` (`system/system_ext/priv-app/SystemUI`,
+  `.replace`), installed by the zip after Magisk (`aetheros/magisk/flash.sh`,
+  which first removes the previous build's). Off switch: the module in the Magisk
+  app. It turns itself off (Magisk's `disable` flag) when the system fingerprint
+  is not the build's, when three boots in a row did not reach a stable SystemUI,
+  or when SystemUI restarts three times within two minutes of boot (then it
+  reboots once, into LineageOS' SystemUI). Log: `/data/adb/aetheros/systemui-guard.log`.
+- Not tested on the phone yet.
+
 ## Not changed
 
 Vendor and its blobs, odm, the ramdisk, firmware, thermal and voltage
 limits, SELinux enforcing (the policy itself; only `plat_mac_permissions.xml`
 gets one entry, see [Platform key](#platform-key)), the recovery's code.
-system_ext changes only by the platform re-signing. dtbo: aetherKernel's is
+system_ext changes only by the platform re-signing (the changed SystemUI is a
+Magisk module on /data, see [SystemUI code changes](#systemui-code-changes)). dtbo: aetherKernel's is
 byte-identical to LineageOS' for this build, so it is kept (the script replaces
 it only if they differ). The installer keeps every LineageOS check.
 

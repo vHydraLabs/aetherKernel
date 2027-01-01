@@ -17,6 +17,8 @@ versión antes de instalarla.
 - Pantalla de bloqueo: accesos a la linterna y la cámara, que se pueden cambiar en Fondo y estilo.
 - Vidrio esmerilado: los botones de la cortina y las notificaciones son de vidrio blanco translúcido, con un desenfoque más fuerte detrás.
 - Ajustes: fondo gris claro neutro con tarjetas blancas de día; fondo negro con tarjetas gris oscuro de noche.
+- Animación de inicio nueva: "aetherOS" se derrite en dos puntos blancos que giran mientras arranca el teléfono; al final se vuelven cuatro, se funden en un cuadrado que brilla y llena la pantalla de blanco, y aparece la pantalla de bloqueo. Animación de apagado nueva con los mismos puntos.
+- Control de brillo de la cortina como píldora gruesa, al estilo ColorOS. Es un cambio en el código de SystemUI que viene como módulo de Magisk: se puede apagar desde la app de Magisk y se apaga solo si SystemUI se cuelga varias veces seguidas.
 
 **Sistema**
 - aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.

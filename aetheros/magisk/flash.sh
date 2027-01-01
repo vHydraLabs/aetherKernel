@@ -11,6 +11,9 @@ setup_flashable
 print_title "Magisk $MAGISK_VER for aetherOS"
 
 is_mounted /data || mount /data || is_mounted /cache || mount /cache
+# aetherOS SystemUI (a Magisk module, see aetheros/systemui): the previous build's
+# goes first, before anything here can stop, so it never runs on another system.
+rm -rf /data/adb/modules/aetheros-systemui /data/adb/modules_update/aetheros-systemui 2>/dev/null
 mount_partitions
 check_data
 get_flags
@@ -49,6 +52,22 @@ if [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/magisk-app.sh" ]; then
   ui_print "- The Magisk app installs itself at the first boot"
 else
   ui_print "- /data is not available here: install the Magisk app by hand"
+fi
+
+# aetherOS SystemUI, as a Magisk module: LineageOS' SystemUI with aetherOS' code
+# changes. The Magisk app's module switch turns it off; it also turns itself off
+# after a SystemUI crash loop (module/service.sh).
+if [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/aetheros-systemui.zip" ]; then
+  M=/data/adb/modules/aetheros-systemui
+  mkdir -p $M
+  if $BBBIN unzip -o "$D/aetheros-systemui.zip" -d $M >&2; then
+    set_perm_recursive $M 0 0 0755 0644
+    chmod 755 $M/post-fs-data.sh $M/service.sh
+    ui_print "- aetherOS SystemUI installed (Magisk module)"
+  else
+    rm -rf $M
+    ui_print "- aetherOS SystemUI could not be installed: LineageOS' stays"
+  fi
 fi
 
 recovery_cleanup

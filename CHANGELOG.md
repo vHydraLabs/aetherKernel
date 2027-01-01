@@ -32,6 +32,12 @@
   LineageOS', so SystemUI and Settings can be changed beyond overlays.
   Updating without a wipe should work (Android keeps the data of system apps
   whose signature changed); if it does not boot, Format Data.
+- New boot animation: "aetherOS" melts into two white dots that circle each
+  other while the phone starts; at the end they become four, run together into
+  a glowing square that fills the screen with white, then the lock screen. New
+  shutdown animation with the same dots.
+- SystemUI code changes, as a Magisk module that turns itself off after
+  repeated crashes: ColorOS-style thick pill brightness slider in Quick Settings.
 - Not tested on the phone yet.
 
 ### Build 20261231-2205
