@@ -11,9 +11,12 @@ setup_flashable
 print_title "Magisk $MAGISK_VER for aetherOS"
 
 is_mounted /data || mount /data || is_mounted /cache || mount /cache
-# aetherOS SystemUI (a Magisk module, see aetheros/systemui): the previous build's
-# goes first, before anything here can stop, so it never runs on another system.
-rm -rf /data/adb/modules/aetheros-systemui /data/adb/modules_update/aetheros-systemui 2>/dev/null
+# aetherOS' Magisk modules (SystemUI, see aetheros/systemui; Lawnchair motion, see
+# aetheros/lawnchair): the previous build's go first, before anything here can
+# stop, so they never run on another system.
+for m in aetheros-systemui aetheros-lawnchair; do
+  rm -rf /data/adb/modules/$m /data/adb/modules_update/$m 2>/dev/null
+done
 mount_partitions
 check_data
 get_flags
@@ -54,21 +57,24 @@ else
   ui_print "- /data is not available here: install the Magisk app by hand"
 fi
 
-# aetherOS SystemUI, as a Magisk module: LineageOS' SystemUI with aetherOS' code
-# changes. The Magisk app's module switch turns it off; it also turns itself off
-# after a SystemUI crash loop (module/service.sh).
-if [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/aetheros-systemui.zip" ]; then
-  M=/data/adb/modules/aetheros-systemui
+# aetherOS' Magisk modules: SystemUI with aetherOS' code changes, and Lawnchair's
+# icon launch animation. The Magisk app's module switch turns each off; each also
+# turns itself off after a crash loop or failed boots (its module/service.sh).
+install_module() {  # id, name, what stays without it
+  local M=/data/adb/modules/$1
+  [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/$1.zip" ] || return 0
   mkdir -p $M
-  if $BBBIN unzip -o "$D/aetheros-systemui.zip" -d $M >&2; then
+  if $BBBIN unzip -o "$D/$1.zip" -d $M >&2; then
     set_perm_recursive $M 0 0 0755 0644
     chmod 755 $M/post-fs-data.sh $M/service.sh
-    ui_print "- aetherOS SystemUI installed (Magisk module)"
+    ui_print "- $2 installed (Magisk module)"
   else
     rm -rf $M
-    ui_print "- aetherOS SystemUI could not be installed: LineageOS' stays"
+    ui_print "- $2 could not be installed: $3"
   fi
-fi
+}
+install_module aetheros-systemui "aetherOS SystemUI" "LineageOS' SystemUI stays"
+install_module aetheros-lawnchair "aetherOS Lawnchair motion" "Lawnchair stays as it is"
 
 recovery_cleanup
 rm -rf $TMPDIR

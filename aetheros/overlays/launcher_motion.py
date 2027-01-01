@@ -83,6 +83,9 @@ INTERPOLATORS = {
     "app_open_x": ("M 0, 0 C 0.1217, 0.0462, 0.15, 0.4686, 0.1667, 0.66 "
                    "C 0.1834, 0.8878, 0.1667, 1, 1, 1", OPEN_X_RESPONSE),
 }
+# integer resources: name: (value in the APK, new value). None for this launcher;
+# aetheros/lawnchair/lawnchair_motion.py sets the home-screen blur of Lawnchair's launch.
+INTEGERS = {}
 SAMPLES = 48            # polyline points; max error vs the spring < 0.0006
 
 # --- icons -------------------------------------------------------------------
@@ -277,6 +280,20 @@ def build(launcher_apk, out_dir, key, cert, build_tools, android_jar, rom_overla
                     sys.exit(f"{TARGET}: {res} ({cfg}) is {cur}, this was written for {old}")
                 want_dimens.setdefault(cfg, {})[name] = new
             log(f"{TARGET:22s} {res:40s} {old} -> {new}  configs {sorted(cfgs)}")
+        want_ints = {}              # cfg -> {name: value}
+        for name, (old, new) in INTEGERS.items():
+            res = "integer/" + name
+            cfgs = configs_for(res, target_res, layers)
+            for cfg in sorted(cfgs):
+                cur = target_res[res].get(cfg)
+                if cur is not None and int(cur) != old:
+                    sys.exit(f"{TARGET}: {res} ({cfg}) is {cur}, this was written for {old}")
+                want_ints.setdefault(cfg, {})[name] = new
+            log(f"{TARGET:22s} {res:40s} {old} -> {new}  configs {sorted(cfgs)}")
+        for cfg, vals in want_ints.items():
+            body = "".join(f'    <integer name="{n}">{v}</integer>\n' for n, v in sorted(vals.items()))
+            write(os.path.join(src, "res", res_dir("values", cfg), "aetheros_motion_int.xml"),
+                  f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
         for cfg, vals in want_dimens.items():
             body = "".join(f'    <item name="{n}" type="dimen" format="float">{v}</item>\n'
                            for n, v in sorted(vals.items()))
@@ -318,6 +335,11 @@ def build(launcher_apk, out_dir, key, cert, build_tools, android_jar, rom_overla
                 g = got.get("dimen/" + n, {}).get(cfg)
                 if g is None or f32(float(g)) != f32(v):
                     sys.exit(f"{out_apk}: dimen/{n} ({cfg}) is {g}, expected {v}")
+        for cfg, vals in want_ints.items():
+            for n, v in vals.items():
+                g = got.get("integer/" + n, {}).get(cfg)
+                if g is None or int(g) != v:
+                    sys.exit(f"{out_apk}: integer/{n} ({cfg}) is {g}, expected {v}")
         for (n, cfg), d in want_paths.items():
             g = got.get("interpolator/" + n, {}).get(cfg, "")
             f = re.match(r"\(file\) (\S+) type=XML", g)
@@ -328,7 +350,8 @@ def build(launcher_apk, out_dir, key, cert, build_tools, android_jar, rom_overla
                           r'pathData\(0x01010405\)="([^"]*)"', tree)
             if not m or m.group(1) != d or tree.count("A: ") != 1:
                 sys.exit(f"{out_apk}: interpolator/{n} ({cfg}) does not read back as written:\n{tree}")
-        extra = set(got) - {"dimen/" + n for n in FLOAT_DIMENS} - {"interpolator/" + n for n in INTERPOLATORS}
+        extra = (set(got) - {"dimen/" + n for n in FLOAT_DIMENS} - {"interpolator/" + n for n in INTERPOLATORS}
+                 - {"integer/" + n for n in INTEGERS})
         if extra:
             sys.exit(f"{out_apk}: unexpected resources {sorted(extra)}")
         check_manifest(aapt2, out_apk, MOTION_PKG)

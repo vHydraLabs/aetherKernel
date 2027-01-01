@@ -351,6 +351,10 @@ put system "$W/otacerts.zip" /system/etc/security/otacerts.zip
 rm -rf "$W/resigned"
 resign system
 debugfs -R "cat /system/etc/selinux/plat_mac_permissions.xml" "$W/system.img" > "$W/plat_mac_permissions-lineage.xml" 2>/dev/null
+# For the Lawnchair step: the framework its launch code is checked against.
+rm -f "$W/framework.jar"
+debugfs -R "dump /system/framework/framework.jar $W/framework.jar" "$W/system.img" 2>/dev/null
+[ -s "$W/framework.jar" ] || die "framework.jar not found in system"
 python3 -I "$A/tools/mac_permissions.py" "$W/plat_mac_permissions-lineage.xml" "$W/lineage-platform.x509.pem" \
   "$KEYS/platform.x509.pem" "$W/plat_mac_permissions.xml" || die "plat_mac_permissions.xml"
 put system "$W/plat_mac_permissions.xml" /system/etc/selinux/plat_mac_permissions.xml "u:object_r:mac_perms_file:s0"
@@ -400,8 +404,54 @@ description=SystemUI with aetherOS' changes (ColorOS-style brightness slider, bo
 aetherosFingerprint=$sysfp_new
 EOP
 (cd "$W/sysui-module" && rm -f "$W/z/aetheros/magisk/aetheros-systemui.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-systemui.zip" .)
-MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 echo "aetherOS SystemUI module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-systemui.zip") bytes"
+
+step "aetherOS Lawnchair motion (Magisk module)"
+# Lawnchair's own icon launch animation (the app grows out of its icon, the home
+# screen blurs behind it): one privileged permission and the per-app hidden API
+# exemption, in a Magisk module that turns itself off on a crash loop or failed
+# boots (aetheros/lawnchair). First: every framework method and field Lawnchair's
+# launch code names must exist on this ROM (check_linkage.py, against the ROM's
+# own framework.jar).
+rm -rf "$W/lc-check" && mkdir -p "$W/lc-check"
+SMALI_CP=$(ls "$W"/dl/smali/*.jar | tr '\n' ':')
+for j in framework Lawnchair; do
+  src=$W/framework.jar; [ $j = Lawnchair ] && src=$W/dl/Lawnchair.apk
+  mkdir -p "$W/lc-check/$j" && (cd "$W/lc-check/$j" && unzip -q -o "$src" 'classes*.dex') || die "no dex in $src"
+  for d in "$W/lc-check/$j"/classes*.dex; do
+    java -cp "$SMALI_CP" com.android.tools.smali.baksmali.Main d -o "${d%.dex}" "$d" || die "baksmali $d"
+  done
+done
+python3 -I "$A/lawnchair/check_linkage.py" --app "$W"/lc-check/Lawnchair/classes*/ \
+  --framework "$W"/lc-check/framework/classes*/ \
+  --only com/android/launcher3/QuickstepTransitionManager com/android/launcher3/LauncherAnimationRunner \
+         com/android/launcher3/uioverrides/QuickstepLauncher app/lawnchair/LawnchairLauncher \
+         com/android/systemui/animation app/lawnchair/compatlib/fifteen \
+         com/android/launcher3/util/ActivityOptionsWrapper com/android/quickstep/RemoteAnimationTargets \
+         com/android/launcher3/statehandlers/DepthController com/android/quickstep/util/BaseDepthController \
+         com/android/quickstep/util/AnimUtils com/android/quickstep/util/MultiValueUpdateListener \
+         com/android/quickstep/util/RectFSpringAnim com/android/quickstep/util/SurfaceTransaction \
+         com/android/quickstep/util/TaskRestartedDuringLaunchListener \
+         com/android/quickstep/util/ScalingWorkspaceRevealAnim com/android/quickstep/util/StaggeredWorkspaceAnim \
+         com/android/quickstep/util/WorkspaceRevealAnim \
+  || die "Lawnchair's launch code calls framework methods this ROM lacks: not enabling its animation"
+python3 -I "$A/lawnchair/build_module.py" --lawnchair-apk "$W/dl/Lawnchair.apk" \
+  --framework-res "$W/apks/framework-res.apk" --out "$W/lc-module" \
+  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
+  || die "Lawnchair module build failed"
+cat > "$W/lc-module/module.prop" <<EOP
+id=aetheros-lawnchair
+name=aetherOS Lawnchair motion
+version=$BUILD_ID
+versionCode=$BUILD_TS
+author=aetherOS
+description=Lawnchair's own app launch animation: the app grows out of its icon while the home screen blurs. Turn it off here to go back to Android's plain animation.
+aetherosFingerprint=$sysfp_new
+EOP
+(cd "$W/lc-module" && rm -f "$W/z/aetheros/magisk/aetheros-lawnchair.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-lawnchair.zip" .)
+rm -rf "$W/lc-check"
+echo "aetherOS Lawnchair module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-lawnchair.zip") bytes"
+MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 
 step "product"
 open_part product
