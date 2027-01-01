@@ -375,8 +375,10 @@ while read -r g a v sum; do
   rel="${g//.//}/$a/$v/$a-$v.jar"
   case "$g" in
     com.android.tools.*) curl -fsSL --retry 4 --retry-delay 5 -o "$f" "https://dl.google.com/android/maven2/$rel" ;;
-    # Maven Central, or the Gradle plugin portal's copy of it when Central refuses (429)
+    # Maven Central, or its Google Cloud mirror or the Gradle plugin portal's copy
+    # when Central refuses (429); the SHA-256 check below is the same for all three
     *) curl -fsSL --retry 2 --retry-delay 5 -o "$f" "https://repo1.maven.org/maven2/$rel" ||
+       curl -fsSL --retry 3 --retry-delay 5 -o "$f" "https://maven-central.storage-download.googleapis.com/maven2/$rel" ||
        curl -fsSL --retry 4 --retry-delay 5 -o "$f" "https://plugins.gradle.org/m2/$rel" ;;
   esac || die "download of $a $v failed"
   echo "$sum  $f" | sha256sum -c --quiet || die "$a-$v.jar differs from the pinned one"
