@@ -20,6 +20,11 @@
 - Statistics: battery capacity from the fuel gauge, temperature history,
   wake locks held now, CPU time at every frequency.
 - Updater: "Recent changes" opens aetheros/ota/NOVEDADES.md (Spanish).
+- Settings home page: saturated icon colours with white glyphs instead of
+  Material's pastel ones (no purple).
+- LineageOS' teal in Updater, the setup wizard and Calendar replaced by the
+  accent colour.
+- Lock screen: flashlight and camera shortcuts, changeable in Wallpaper & style.
 - Not tested on the phone yet.
 
 ### Build 20261231-2205

@@ -262,6 +262,30 @@ AMOLED_APPS = ("Settings.apk", "LineageParts.apk", "AdvancedDisplay.apk")
 AMOLED_COLORS = ("Background", "Surface", "SurfaceDim", "SurfaceContainer",
                  "SurfaceContainerLow", "SurfaceContainerLowest")
 
+# Settings home page: the icons sit on the system icon shape (AdaptiveIconShapeDrawable,
+# config_icon_mask) in Material's pastel palette with a dark glyph, the Pixel look.
+# aetherOS: saturated colours, white glyph, the same by day and night. No purple:
+# Settings' purple entries (Accessibility, Tips & support) are sea green.
+HOMEPAGE = {"blue": "2f7cf6", "blue_variant": "1e9bf0", "cyan": "13a8c2", "green": "2dbe60",
+            "grey": "8a9099", "orange": "f5862a", "pink": "f0506e", "purple": "1f8a78",
+            "red": "eb4a3f", "yellow": "f2b01e"}
+
+# LineageOS' teal (#167c80, Etar's #41c3b1) where apps hard-code it: the accent
+# colour instead (Monet, so it follows aetherSettings' "Color de acento").
+ACCENT_DAY, ACCENT_NIGHT = "@android:color/system_accent1_600", "@android:color/system_accent1_200"
+ACCENT_COLORS = {
+    "Updater.apk": {"brand_primary": (ACCENT_DAY, ACCENT_NIGHT)},
+    "LineageSetupWizard.apk": {"lineage_accent": (ACCENT_DAY, ACCENT_NIGHT)},
+    "Etar.apk": {"colorPrimary": (ACCENT_DAY, ACCENT_NIGHT),
+                 "colorPrimaryDark": ("@android:color/system_accent1_700", "@android:color/system_accent1_300"),
+                 "month_week_num_color": (ACCENT_DAY, ACCENT_NIGHT)},
+}
+
+# Lock screen shortcuts: LineageOS keeps AOSP's defaults (Home controls and Wallet,
+# which show nothing without Google's apps) and does not let the user pick them.
+# aetherOS: flashlight and camera, changeable in Wallpaper & style.
+LOCK_SHORTCUTS = ["bottom_start:flashlight", "bottom_end:camera"]
+
 PSEUDO = re.compile(r"(^|-)(en-rXA|ar-rXB|en-rXC)(-|$)")   # developer pseudo-locales
 LEFTOVER = re.compile(r"lineage|لینیِج", re.I)
 
@@ -585,6 +609,46 @@ def main():
             f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{night}</resources>\n')
         report.append(f"{rom.apks[apk].package:30s} color/settingslib_materialColor* night: #000000 (AMOLED)")
 
+    # Settings home page palette.
+    body = ""
+    for hue, rgb in HOMEPAGE.items():
+        for part in ("bg", "fg"):
+            res = f"color/homepage_{hue}_{part}"
+            if not rom.configs("Settings.apk", res):
+                sys.exit(f"Settings.apk: {res} not found: is this the right build?")
+        body += (f'    <color name="homepage_{hue}_bg">#ff{rgb}</color>\n'
+                 f'    <color name="homepage_{hue}_fg">#ffffffff</color>\n')
+    body += f'    <color name="homepage_generic_icon_background">#ff{HOMEPAGE["blue"]}</color>\n'
+    for d in ("values", "values-night"):
+        files.setdefault("Settings.apk", {})[f"{d}/aetheros_homepage.xml"] = (
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
+    report.append("com.android.settings           color/homepage_*                          saturated, white glyphs")
+
+    # LineageOS' teal -> the accent colour.
+    for apk, cols in ACCENT_COLORS.items():
+        day, night = "", ""
+        for name, (d, n) in cols.items():
+            if not rom.configs(apk, "color/" + name):
+                sys.exit(f"{apk}: color/{name} not found: is this the right build?")
+            day += f'    <color name="{name}">{d}</color>\n'
+            night += f'    <color name="{name}">{n}</color>\n'
+        files.setdefault(apk, {})["values/aetheros_accent.xml"] = (
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{day}</resources>\n')
+        files[apk]["values-night/aetheros_accent.xml"] = (
+            f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{night}</resources>\n')
+        report.append(f"{rom.apks[apk].package:30s} {', '.join('color/' + c for c in cols)[:41]:41s} accent")
+
+    # Lock screen shortcuts.
+    for res in ("array/config_keyguardQuickAffordanceDefaults", "bool/custom_lockscreen_shortcuts_enabled"):
+        if not rom.configs("SystemUI.apk", res):
+            sys.exit(f"SystemUI.apk: {res} not found: is this the right build?")
+    items = "".join(f"        <item>{i}</item>\n" for i in LOCK_SHORTCUTS)
+    files.setdefault("SystemUI.apk", {})["values/aetheros_lockscreen.xml"] = (
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        f'    <string-array name="config_keyguardQuickAffordanceDefaults">\n{items}    </string-array>\n'
+        '    <bool name="custom_lockscreen_shortcuts_enabled">true</bool>\n</resources>\n')
+    report.append("com.android.systemui           array/config_keyguardQuickAffordanceDefaults flashlight, camera")
+
     # Build one overlay per target.
     built = []
     for apk in sorted(set(want) | set(files)):
@@ -622,6 +686,21 @@ def main():
             for n, v in SYSUI_DIMENS.items():
                 if got.res.get("dimen/" + n) != {"": f"{float(v[:-2]):.6f}dp"}:
                     sys.exit(f"{out_apk}: dimen/{n} reads back as {got.res.get('dimen/' + n)}")
+        if apk == "Settings.apk":
+            for hue, rgb in HOMEPAGE.items():
+                r = got.res.get(f"color/homepage_{hue}_bg", {})
+                if r.get("") != f"#ff{rgb}" or r.get("night") != f"#ff{rgb}":
+                    sys.exit(f"{out_apk}: homepage_{hue}_bg reads back as {r}")
+        if apk in ACCENT_COLORS:
+            for name in ACCENT_COLORS[apk]:
+                if set(got.res.get("color/" + name, {})) != {"", "night"}:
+                    sys.exit(f"{out_apk}: color/{name} reads back as {got.res.get('color/' + name)}")
+        if apk == "SystemUI.apk":
+            if got.res.get("bool/custom_lockscreen_shortcuts_enabled") != {"": "true"}:
+                sys.exit(f"{out_apk}: custom_lockscreen_shortcuts_enabled reads back as "
+                         f"{got.res.get('bool/custom_lockscreen_shortcuts_enabled')}")
+            if "array/config_keyguardQuickAffordanceDefaults" not in got.res:
+                sys.exit(f"{out_apk}: config_keyguardQuickAffordanceDefaults missing")
         if apk in AMOLED_APPS:
             for col in AMOLED_COLORS:
                 r = got.res.get("color/settingslib_materialColor" + col, {})
