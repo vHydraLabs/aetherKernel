@@ -83,8 +83,9 @@ INTERPOLATORS = {
     "app_open_x": ("M 0, 0 C 0.1217, 0.0462, 0.15, 0.4686, 0.1667, 0.66 "
                    "C 0.1834, 0.8878, 0.1667, 1, 1, 1", OPEN_X_RESPONSE),
 }
-# integer resources: name: (value in the APK, new value). None for this launcher;
-# aetheros/lawnchair/lawnchair_motion.py sets the home-screen blur of Lawnchair's launch.
+# integer resources: name: (value in the APK, new value). None for this launcher:
+# its home-screen blur behind an opening app is dimen/max_depth_blur_radius_enhanced
+# (30 dp, BaseDepthControllerImpl and QuickstepTransitionManager), kept.
 INTEGERS = {}
 SAMPLES = 48            # polyline points; max error vs the spring < 0.0006
 

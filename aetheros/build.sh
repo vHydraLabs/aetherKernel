@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # aetherOS 27 "Río de Janeiro": rebrands an official LineageOS 24 build for the
-# Galaxy S20 FE (SM-G780G, r8q) and puts aetherKernel in it. Nothing is built
+# Galaxy S20 FE (SM-G780G, r8q), with LineageOS' own kernel. Nothing is built
 # from source: the official, signed LineageOS zip is unpacked, changed and
 # packed again in the same format, with the same installer.
 #
@@ -18,9 +18,9 @@
 #            /app/AetherKernelManager/           the kernel manager app, as a system app
 #            /app/AetherSettings/                aetherSettings (fonts, charge limit, private DNS,
 #                                                hidden apps), on the Settings home page
-#   boot     kernel + DTB of aetherKernel 27.0 (los24 build, same kernel source commit as
-#            the LineageOS build; ramdisk and command line untouched)
-#   dtbo     replaced only if aetherKernel's differs from LineageOS'
+#   boot, dtbo  LineageOS' own (kernel, DTB, ramdisk), byte for byte; aetherKernel
+#            is no longer in aetherOS. In recovery, Magisk patches boot's ramdisk
+#            (aetheros/magisk), as on any rooted LineageOS.
 #   recovery LineageOS' recovery.img (shipped in their zip, never flashed by it),
 #            whose otacerts.zip also holds the aetherOS certificate; the zip flashes it,
 #            so the Updater's installs verify
@@ -43,7 +43,6 @@ CODENAME="Río de Janeiro"
 CODENAME_ASCII="RioDeJaneiro"
 DEVICE=r8q
 REPO=vHydraLabs/aetherKernel
-KERNEL_ZIP=$ROOT/dist/Aether-Kernel-27.0-RioDeJaneiro-SM-G780G.zip
 APK=$ROOT/dist/AetherKernelManager-27.0.apk
 SETTINGS_APK=$ROOT/dist/AetherSettings-27.0.apk
 OUT=$ROOT/out/aetheros
@@ -51,11 +50,6 @@ WORK=${AETHEROS_WORK:-$ROOT/out/aetheros-work}
 KEYS=${AETHEROS_KEYS:-$A/keys}           # git-ignored; created on first run
 FONT=${AETHEROS_FONT:-/usr/share/fonts/opentype/inter/InterDisplay-Light.otf}
 WALLPAPER_SRC=$A/wallpaper/copacabana.jpg
-# Lawnchair (GPL-3.0, https://github.com/LawnchairLauncher/lawnchair), preinstalled
-# as a normal app, signed by its developers so their updates install over it.
-LAWNCHAIR_URL=https://github.com/LawnchairLauncher/lawnchair/releases/download/v15.0.0-beta3.0/Lawnchair.15.0.0.Beta.3.0.apk
-LAWNCHAIR_SHA256=d4200d0985169fd79ba1bd225d653f2a2fe7b50aa07cb0d05ca64c7623f86059
-LAWNCHAIR_CERT_SHA256=747c3645b357258b2e23e851e53c96747fe0add007e5ba2cd97e8c85572e4dc5
 # Magisk (root), installed by the zip in recovery (aetheros/magisk). The official
 # APK of the latest stable release, unmodified; signed by its author's key.
 MAGISK_VER=31.1
@@ -86,7 +80,6 @@ while [ $# -gt 0 ]; do
   case $1 in
     --zip) LOS_ZIP=$2; shift 2 ;;
     --date) DATE=$2; shift 2 ;;
-    --kernel-zip) KERNEL_ZIP=$2; shift 2 ;;
     --apk) APK=$2; shift 2 ;;
     --settings-apk) SETTINGS_APK=$2; shift 2 ;;
     -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
@@ -103,7 +96,7 @@ SDK=${ANDROID_HOME:-$(sed -n 's/^sdk.dir=//p' "$ROOT/app/AetherKernelManager/loc
 BT=$SDK/build-tools/37.0.0
 JAR=$(ls -d "$SDK"/platforms/android-37*/android.jar 2>/dev/null | tail -1)
 [ -x "$BT/aapt2" ] && [ -f "$JAR" ] || die "Android SDK build-tools 37.0.0 and platform 37 are needed (ANDROID_HOME)"
-for f in "$KERNEL_ZIP" "$APK" "$SETTINGS_APK" "$FONT" "$WALLPAPER_SRC"; do [ -f "$f" ] || die "missing $f"; done
+for f in "$APK" "$SETTINGS_APK" "$FONT" "$WALLPAPER_SRC"; do [ -f "$f" ] || die "missing $f"; done
 
 [ -n "$WORK" ] && [ "$WORK" != / ] || die "bad work directory"
 rm -rf "$WORK"; mkdir -p "$WORK" "$OUT"
@@ -199,19 +192,6 @@ rm -rf "$W/vendor-fs" "$W/vendor.img"
 n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
 [ "$n" -gt 40 ] || die "only $n ROM overlays found"
 echo "$(ls "$W/apks" | wc -l) target APKs, $n ROM overlays"
-
-step "Lawnchair"
-mkdir -p "$W/dl"
-[ -f "$W/dl/Lawnchair.apk" ] && echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet 2>/dev/null ||
-  curl -fsSL -o "$W/dl/Lawnchair.apk" "$LAWNCHAIR_URL" || die "Lawnchair download failed"
-echo "$LAWNCHAIR_SHA256  $W/dl/Lawnchair.apk" | sha256sum -c --quiet || die "Lawnchair APK checksum differs"
-certs=$("$BT/apksigner" verify --print-certs "$W/dl/Lawnchair.apk" 2>/dev/null) || die "Lawnchair APK signature does not verify"
-grep -q "SHA-256 digest: $LAWNCHAIR_CERT_SHA256" <<< "$certs" || die "Lawnchair APK is not signed by Lawnchair's certificate"
-# Native libraries are loaded from the APK (extractNativeLibs=false, stored, aligned):
-# a preinstalled app gets no extracted lib/ folder.
-lawnchair_manifest=$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/dl/Lawnchair.apk")
-grep -q "extractNativeLibs(0x010104ea)=false" <<< "$lawnchair_manifest" && "$BT/zipalign" -c -p 4 "$W/dl/Lawnchair.apk" \
-  || die "Lawnchair APK needs extracted native libraries"
 
 step "Magisk $MAGISK_VER"
 [ -f "$W/dl/Magisk.apk" ] && echo "$MAGISK_SHA256  $W/dl/Magisk.apk" | sha256sum -c --quiet 2>/dev/null ||
@@ -359,7 +339,7 @@ put system "$W/otacerts.zip" /system/etc/security/otacerts.zip
 rm -rf "$W/resigned"
 resign system
 debugfs -R "cat /system/etc/selinux/plat_mac_permissions.xml" "$W/system.img" > "$W/plat_mac_permissions-lineage.xml" 2>/dev/null
-# For the Lawnchair step: the framework its launch code is checked against.
+# For the SystemUI step: the framework aetherOS' SystemUI code is checked against.
 rm -f "$W/framework.jar"
 debugfs -R "dump /system/framework/framework.jar $W/framework.jar" "$W/system.img" 2>/dev/null
 [ -s "$W/framework.jar" ] || die "framework.jar not found in system"
@@ -412,53 +392,19 @@ description=SystemUI with aetherOS' changes (ColorOS-style brightness slider, bo
 aetherosFingerprint=$sysfp_new
 EOP
 (cd "$W/sysui-module" && rm -f "$W/z/aetheros/magisk/aetheros-systemui.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-systemui.zip" .)
-echo "aetherOS SystemUI module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-systemui.zip") bytes"
-
-step "aetherOS Lawnchair motion (Magisk module)"
-# Lawnchair's own icon launch animation (the app grows out of its icon, the home
-# screen blurs behind it): one privileged permission and the per-app hidden API
-# exemption, in a Magisk module that turns itself off on a crash loop or failed
-# boots (aetheros/lawnchair). First: every framework method and field Lawnchair's
-# launch code names must exist on this ROM (check_linkage.py, against the ROM's
-# own framework.jar).
-rm -rf "$W/lc-check" && mkdir -p "$W/lc-check"
+# aetherOS' own SystemUI classes (compiled against the SDK) may only name framework
+# methods and fields this ROM has (check_linkage.py, against its framework.jar).
+rm -rf "$W/sui-check" && mkdir -p "$W/sui-check/app" "$W/sui-check/framework"
 SMALI_CP=$(ls "$W"/dl/smali/*.jar | tr '\n' ':')
-for j in framework Lawnchair; do
-  src=$W/framework.jar; [ $j = Lawnchair ] && src=$W/dl/Lawnchair.apk
-  mkdir -p "$W/lc-check/$j" && (cd "$W/lc-check/$j" && unzip -q -o "$src" 'classes*.dex') || die "no dex in $src"
-  for d in "$W/lc-check/$j"/classes*.dex; do
-    java -cp "$SMALI_CP" com.android.tools.smali.baksmali.Main d -o "${d%.dex}" "$d" || die "baksmali $d"
-  done
+(cd "$W/sui-check/app" && unzip -q -o "$W/SystemUI-aetheros.apk" 'classes*.dex') || die "no dex in SystemUI"
+(cd "$W/sui-check/framework" && unzip -q -o "$W/framework.jar" 'classes*.dex') || die "no dex in framework.jar"
+for d in "$W"/sui-check/*/classes*.dex; do
+  java -cp "$SMALI_CP" com.android.tools.smali.baksmali.Main d -o "${d%.dex}" "$d" || die "baksmali $d"
 done
-python3 -I "$A/lawnchair/check_linkage.py" --app "$W"/lc-check/Lawnchair/classes*/ \
-  --framework "$W"/lc-check/framework/classes*/ \
-  --only com/android/launcher3/QuickstepTransitionManager com/android/launcher3/LauncherAnimationRunner \
-         com/android/launcher3/uioverrides/QuickstepLauncher app/lawnchair/LawnchairLauncher \
-         com/android/systemui/animation app/lawnchair/compatlib/fifteen \
-         com/android/launcher3/util/ActivityOptionsWrapper com/android/quickstep/RemoteAnimationTargets \
-         com/android/launcher3/statehandlers/DepthController com/android/quickstep/util/BaseDepthController \
-         com/android/quickstep/util/AnimUtils com/android/quickstep/util/MultiValueUpdateListener \
-         com/android/quickstep/util/RectFSpringAnim com/android/quickstep/util/SurfaceTransaction \
-         com/android/quickstep/util/TaskRestartedDuringLaunchListener \
-         com/android/quickstep/util/ScalingWorkspaceRevealAnim com/android/quickstep/util/StaggeredWorkspaceAnim \
-         com/android/quickstep/util/WorkspaceRevealAnim \
-  || die "Lawnchair's launch code calls framework methods this ROM lacks: not enabling its animation"
-python3 -I "$A/lawnchair/build_module.py" --lawnchair-apk "$W/dl/Lawnchair.apk" \
-  --framework-res "$W/apks/framework-res.apk" --out "$W/lc-module" \
-  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
-  || die "Lawnchair module build failed"
-cat > "$W/lc-module/module.prop" <<EOP
-id=aetheros-lawnchair
-name=aetherOS Lawnchair motion
-version=$BUILD_ID
-versionCode=$BUILD_TS
-author=aetherOS
-description=Lawnchair's own app launch animation: the app grows out of its icon while the home screen blurs. Turn it off here to go back to Android's plain animation.
-aetherosFingerprint=$sysfp_new
-EOP
-(cd "$W/lc-module" && rm -f "$W/z/aetheros/magisk/aetheros-lawnchair.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-lawnchair.zip" .)
-rm -rf "$W/lc-check"
-echo "aetherOS Lawnchair module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-lawnchair.zip") bytes"
+python3 -I "$A/tools/check_linkage.py" --app "$W"/sui-check/app/classes*/ --framework "$W"/sui-check/framework/classes*/ \
+  --only com/android/systemui/aetheros || die "aetherOS' SystemUI code names framework methods this ROM lacks"
+rm -rf "$W/sui-check"
+echo "aetherOS SystemUI module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-systemui.zip") bytes"
 
 step "aetherOS liquid glass (Magisk module)"
 # System-wide glass where a module can reach it: the framework's dialog and menu
@@ -490,7 +436,7 @@ mkdir -p "$W/modmeta/META-INF/com/google/android"
 unzip -p "$W/dl/Magisk.apk" assets/module_installer.sh > "$W/modmeta/META-INF/com/google/android/update-binary"
 echo "#MAGISK" > "$W/modmeta/META-INF/com/google/android/updater-script"
 grep -q "install_module" "$W/modmeta/META-INF/com/google/android/update-binary" || die "Magisk's module_installer.sh has no install_module"
-for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
+for m in aetheros-systemui aetheros-liquidglass; do
   (cd "$W/modmeta" && zip -qr -X "$W/z/aetheros/magisk/$m.zip" META-INF)
   unzip -l "$W/z/aetheros/magisk/$m.zip" | grep -q "META-INF/com/google/android/update-binary" || die "$m.zip has no installer"
 done
@@ -534,40 +480,6 @@ for f in InterVariable.ttf InterVariable-Italic.ttf Fraunces.ttf Fraunces-Italic
 # aetherSettings: aetherOS' SystemUI module loads the chosen file itself, and a boot
 # script bind-mounts it over this one for when the module is off).
 put product "$A/fonts/InterVariable.ttf" /fonts/AetherClock.ttf
-mkd product /app/Lawnchair
-put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk
-# Lawnchair as the default home app on a new install (or after Format Data):
-# The default home app: LineageOS' own launcher (Trebuchet, Launcher3QuickStep),
-# which also runs recents and the gesture animations; Lawnchair stays installed
-# as a choice. PackageManager reads etc/preferred-apps of every system partition
-# for a new user, and at system ready passes the preferred home activity to
-# RoleManager (PreferredActivityHelper.updateDefaultHomeNotLocked). Both
-# launchers have the same HOME priority, so without this there is no default.
-# A phone that already has a home app keeps it, except one still on Lawnchair
-# from the builds that made it the default: aetheros-setup.sh moves that one
-# back once.
-st=$(debugfs -R "stat /etc/preferred-apps" "$W/product.img" 2>&1 || true)
-if grep -q "File not found" <<< "$st"; then mkd product /etc/preferred-apps; fi
-[ "$("$BT/aapt2" dump packagename "$W/apks/Launcher3QuickStep.apk")" = com.android.launcher3 ] \
-  || die "Launcher3QuickStep is not com.android.launcher3"
-"$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/apks/Launcher3QuickStep.apk" \
-  | grep -q '"com.android.launcher3.uioverrides.QuickstepLauncher"' \
-  || die "Trebuchet's home activity is not com.android.launcher3.uioverrides.QuickstepLauncher"
-cat > "$W/preferred-home.xml" <<'XML'
-<?xml version="1.0" encoding="utf-8"?>
-<!-- aetherOS: LineageOS' own launcher is the default home app. -->
-<preferred-activities>
-    <item name="com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher" match="100000" always="true" set="1">
-        <set name="com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher" />
-        <filter>
-            <action name="android.intent.action.MAIN" />
-            <cat name="android.intent.category.HOME" />
-            <cat name="android.intent.category.DEFAULT" />
-        </filter>
-    </item>
-</preferred-activities>
-XML
-put product "$W/preferred-home.xml" /etc/preferred-apps/aetheros-home.xml
 # Two system apps: the kernel manager, and aetherSettings (no launcher icon; its
 # entry on the Settings home page, which Settings shows only for system apps).
 for a in "$APK:dev.aether.kernelmanager" "$SETTINGS_APK:dev.aether.settings"; do
@@ -585,54 +497,11 @@ mkd product /etc/aetheros/modules
 echo "$BUILD_ID" > "$W/setup-build"
 put product "$W/setup-build" /etc/aetheros/build
 put product "$W/dl/Magisk.apk" /etc/aetheros/Magisk.apk
-for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
+for m in aetheros-systemui aetheros-liquidglass; do
   put product "$W/z/aetheros/magisk/$m.zip" "/etc/aetheros/modules/$m.zip"
 done
 resign product
 close_part product
-
-step "boot: aetherKernel"
-mkdir -p "$W/kernel"
-unzip -q -o "$KERNEL_ZIP" 'kernels/los24/*' -d "$W/kernel"
-xz -dc "$W/kernel/kernels/los24/Image.xz" > "$W/kernel/Image"
-xz -dc "$W/kernel/kernels/los24/dtb.xz" > "$W/kernel/dtb"
-xz -dc "$W/kernel/kernels/los24/dtbo.img.xz" > "$W/kernel/dtbo.img"
-grep -aq "Linux version [^ ]*-Aether-" "$W/kernel/Image" || die "not an aetherKernel Image"
-B=$W/boot
-mkdir -p "$B"
-avbtool info_image --image "$W/z/boot.img" > "$B/avb.txt"
-bsize=$(awk '/^Image size:/{print $3; exit}' "$B/avb.txt")
-bsalt=$(awk '/Salt:/{print $2; exit}' "$B/avb.txt")
-mapfile -t bprops < <(sed -n "s/^ *Prop: \(.*\) -> '\(.*\)'$/\1:\2/p" "$B/avb.txt")
-python3 -I "$W/mkbootimg/unpack_bootimg.py" --boot_img "$W/z/boot.img" --out "$B/u" --format=mkbootimg -0 > "$B/args"
-mapfile -d '' bargs < "$B/args"
-cp "$W/kernel/Image" "$B/u/kernel"
-cp "$W/kernel/dtb" "$B/u/dtb"
-# mkbootimg imports a module from its own folder, so no -I (pinned LineageOS code).
-(cd "$B" && python3 -E -s "$W/mkbootimg/mkbootimg.py" "${bargs[@]}" --output "$B/boot.img")
-avbtool add_hash_footer --image "$B/boot.img" --partition_size "$bsize" --partition_name boot \
-  --algorithm NONE --salt "$bsalt" $(printf -- '--prop %s ' "${bprops[@]}")
-# Read it back: our kernel and DTB, LineageOS' ramdisk and command line.
-python3 -I "$W/mkbootimg/unpack_bootimg.py" --boot_img "$B/boot.img" --out "$B/v" --format=mkbootimg -0 > "$B/args2"
-cmp -s "$B/v/kernel" "$W/kernel/Image" && cmp -s "$B/v/dtb" "$W/kernel/dtb" \
-  && cmp -s "$B/v/ramdisk" "$B/u/ramdisk" || die "boot.img does not read back"
-[ "$(sed 's#/v/#/u/#g' "$B/args2" | tr '\0' '\n')" = "$(tr '\0' '\n' < "$B/args")" ] || die "boot.img header changed"
-cp "$B/boot.img" "$W/z/boot.img"
-
-DTBO_CHANGED=0
-dlen=$(stat -c %s "$W/kernel/dtbo.img")
-if ! cmp -s "$W/kernel/dtbo.img" <(head -c "$dlen" "$W/z/dtbo.img"); then
-  DTBO_CHANGED=1
-  avbtool info_image --image "$W/z/dtbo.img" > "$B/dtbo-avb.txt"
-  cp "$W/kernel/dtbo.img" "$B/dtbo.img"
-  avbtool add_hash_footer --image "$B/dtbo.img" --partition_name dtbo --algorithm NONE \
-    --partition_size "$(awk '/^Image size:/{print $3; exit}' "$B/dtbo-avb.txt")" \
-    --salt "$(awk '/Salt:/{print $2; exit}' "$B/dtbo-avb.txt")"
-  cp "$B/dtbo.img" "$W/z/dtbo.img"
-  echo "dtbo: aetherKernel's"
-else
-  echo "dtbo: aetherKernel's is identical to LineageOS', kept"
-fi
 
 step "Recovery: LineageOS' own, with the aetherOS look, that also accepts the aetherOS release key"
 # LineageOS' recovery only installs zips signed with LineageOS' keys without asking,
@@ -690,10 +559,9 @@ step "Zip"
 NAME=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE
 Z=$OUT/$NAME.zip
 changed="META-INF/com/android/metadata META-INF/com/android/metadata.pb
-  META-INF/com/google/android/updater-script boot.img recovery.img
+  META-INF/com/google/android/updater-script recovery.img
   system.new.dat.br system.transfer.list system_ext.new.dat.br system_ext.transfer.list
   product.new.dat.br product.transfer.list"
-[ $DTBO_CHANGED = 1 ] && changed="$changed dtbo.img"
 changed="$changed $MAGISK_ENTRIES"
 python3 -I "$A/tools/assemble_zip.py" "$LOS_ZIP" "$W/z" "$W/unsigned.zip" $changed
 python3 -I "$A/tools/sign_ota.py" "$W/unsigned.zip" "$KEYS/releasekey.pk8" "$KEYS/releasekey.x509.pem" "$Z"

@@ -1,16 +1,17 @@
 #!/system/bin/sh
 # aetherOS setup (see aetheros-setup.rc), once per aetherOS build:
-#   post-fs-data    installs this build's Magisk modules (SystemUI, Lawnchair
-#                   motion, liquid glass) from /product/etc/aetheros/modules,
+#   post-fs-data    installs this build's Magisk modules (SystemUI, liquid
+#                   glass) from /product/etc/aetheros/modules,
 #                   unless the zip already did in recovery. After Format Data
 #                   /data/adb does not exist yet, and an encrypted /data cannot
 #                   be read, so in recovery it often cannot.
 #   boot-completed  installs the Magisk app (/product/etc/aetheros/Magisk.apk)
 #                   if it is not installed (an app removed by hand stays so
-#                   until the next build). Once ever: a phone still on
-#                   Lawnchair as home, the default of the builds up to
-#                   20270101-1905, goes back to LineageOS' launcher, now the
-#                   default; a home app chosen after that stays.
+#                   until the next build). Once ever: Lawnchair, preinstalled
+#                   and the default home app up to 20270101-1905, is gone
+#                   from aetherOS: a phone still on it as home goes back to
+#                   LineageOS' launcher, and the Lawnchair left in /data
+#                   (its own updates) is uninstalled.
 # A module turned off or removed in the Magisk app stays so until the next build.
 # Log: /data/adb/aetheros/setup.log
 SRC=/product/etc/aetheros
@@ -25,6 +26,9 @@ post-fs-data)
     mkdir -p /data/adb && chmod 700 /data/adb && chcon u:object_r:adb_data_file:s0 /data/adb
   fi
   mkdir -p $A /data/adb/modules
+  # Lawnchair's launch animation module (up to 20270101-1905): Lawnchair is gone.
+  [ -d /data/adb/modules/aetheros-lawnchair ] && rm -rf /data/adb/modules/aetheros-lawnchair \
+    /data/adb/modules_update/aetheros-lawnchair && log "aetheros-lawnchair: removed (Lawnchair is no longer in aetherOS)"
   [ "$(cat $A/setup.build 2>/dev/null)" = "$build" ] && exit 0
   for z in $SRC/modules/*.zip; do
     [ -f "$z" ] || continue
@@ -51,7 +55,7 @@ post-fs-data)
   ;;
 boot-completed)
   sleep 5
-  if [ ! -f $A/home.default ]; then
+  if [ ! -f $A/lawnchair.removed ]; then
     home=$(cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null)
     if [ "$home" = app.lawnchair ] && pm path com.android.launcher3 >/dev/null 2>&1; then
       if cmd role add-role-holder --user 0 android.app.role.HOME com.android.launcher3 >/dev/null 2>&1; then
@@ -60,7 +64,11 @@ boot-completed)
         log "home: could not switch to LineageOS' launcher"
       fi
     fi
-    touch $A/home.default
+    if pm path app.lawnchair >/dev/null 2>&1; then
+      if pm uninstall app.lawnchair >/dev/null 2>&1; then log "Lawnchair: uninstalled"
+      else log "Lawnchair: could not be uninstalled"; fi
+    fi
+    touch $A/lawnchair.removed
   fi
   [ "$(cat $A/app.build 2>/dev/null)" = "$build" ] && exit 0
   if ! pm path com.topjohnwu.magisk >/dev/null 2>&1; then

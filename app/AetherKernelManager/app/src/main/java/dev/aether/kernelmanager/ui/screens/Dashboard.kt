@@ -57,7 +57,7 @@ fun DashboardScreen(state: UiState, scroll: ScrollState) {
     val c = Ios.colors
     val s = state.snapshot
     val aether = s?.identity?.aether
-    Page("Aether", scroll, subtitle = "Kernel 27.0 · Rio de Janeiro") {
+    Page("Aether", scroll, subtitle = aether?.let { "Kernel ${it.version} · Rio de Janeiro" } ?: "Kernel manager · Rio de Janeiro") {
         Hero(state)
         WriteGate(state)
 
@@ -143,7 +143,7 @@ private fun Hero(state: UiState) {
                 when {
                     aether != null -> "Aether interface v${aether.api ?: "?"}" + (aether.base?.let { " · ${romFamilyShort(it)}" } ?: "")
                     s == null -> "Reading kernel…"
-                    else -> "Aether Kernel not detected · standard interfaces only"
+                    else -> "Standard kernel interfaces"
                 },
                 style = Ios.type.footnote, fontWeight = FontWeight.SemiBold, color = Color.White,
             )

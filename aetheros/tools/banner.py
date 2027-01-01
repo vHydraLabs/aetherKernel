@@ -12,6 +12,6 @@ anchor = 'ui_print("Target: '
 if s.count(anchor) != 1:
     raise SystemExit("no Target line in updater-script")
 banner = (f'ui_print(" ");\nui_print("aetherOS {ver}  Rio de Janeiro");\n'
-          f'ui_print("based on LineageOS {los} ({date})");\nui_print("kernel: aetherKernel 27.0");\n'
+          f'ui_print("based on LineageOS {los} ({date})");\n'
           'ui_print(" ");\n')
 open(path, "w").write(s.replace(anchor, banner + anchor))

@@ -35,7 +35,7 @@ base=$(unzip -p "$Z" META-INF/com/google/android/updater-script | sed -n 's/.*ba
 [ -n "$base" ] || die "no LineageOS date in the installer banner"
 notes=$(mktemp)
 cat > "$notes" <<NOTES
-aetherOS 27 Río de Janeiro for the Galaxy S20 FE (SM-G780G, r8q): the official LineageOS 24.0 build of $base, rebranded, with aetherKernel 27.0. Built with \`aetheros/build.sh\`; see docs/AETHEROS.md.
+aetherOS 27 Río de Janeiro for the Galaxy S20 FE (SM-G780G, r8q): the official LineageOS 24.0 build of $base, rebranded, with LineageOS' own kernel. Built with \`aetheros/build.sh\`; see docs/AETHEROS.md.
 
 **Not yet booted on a phone.** Keep the official LineageOS zip of the same date at hand to go back.
 

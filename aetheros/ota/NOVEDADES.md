@@ -26,12 +26,12 @@ versión antes de instalarla.
 - Reproductor de música de la cortina en vidrio: la carátula se ve desenfocada detrás.
 - Vidrio líquido: la Now Bar, el reproductor de música y todo el vidrio de aetherSettings y Aether Kernel Manager refractan lo que tienen detrás en los bordes, con un borde de luz, como el vidrio de verdad. Las notificaciones tienen un borde de vidrio.
 - Módulo nuevo de Magisk, instalado de fábrica: los diálogos y menús de Android son de vidrio en todas las apps que los usan. Se puede apagar desde la app de Magisk.
-- El inicio por defecto vuelve a ser el launcher original. Lawnchair sigue instalado: se elige en Ajustes → Apps → Apps predeterminadas → App de inicio.
-- Arreglado: los módulos de aetherOS (SystemUI, vidrio líquido, animación de Lawnchair) y la app de Magisk no se instalaban si el recovery no podía leer los datos (después de formatear o con los datos cifrados). Ahora se instalan solos en el primer arranque.
+- Se sacó Lawnchair: el inicio vuelve a ser el launcher original, con las animaciones de aetherOS (abrir y cerrar apps con resorte, desenfoque del inicio detrás). Si tenías Lawnchair, se desinstala solo una vez.
+- Arreglado: los módulos de aetherOS (SystemUI y vidrio líquido) y la app de Magisk no se instalaban si el recovery no podía leer los datos (después de formatear o con los datos cifrados). Ahora se instalan solos en el primer arranque.
 - Reloj más grande arriba de la cortina desplegada.
-- Lawnchair abre las apps con su propia animación: la app crece desde su ícono mientras el inicio se desenfoca detrás. Viene como módulo de Magisk y se apaga solo si Lawnchair se cuelga varias veces. Recientes y los gestos siguen como están.
 
 **Sistema**
+- Kernel: aetherOS ahora usa el kernel de LineageOS (open source, el mismo que trae LineageOS para el S20 FE) en vez de aetherKernel. Aether Kernel Manager sigue funcionando y muestra solo lo que ese kernel tiene.
 - aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.
 
 **Aether Kernel Manager**

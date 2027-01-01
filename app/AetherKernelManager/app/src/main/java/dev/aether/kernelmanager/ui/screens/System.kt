@@ -136,7 +136,9 @@ private fun MemoryTab(state: UiState, onIoScheduler: (String) -> Unit, onSwappin
         }
     }
     val queues = state.snapshot?.queues.orEmpty()
-    if (queues.isNotEmpty()) InsetGroup("I/O scheduler", footer = "Applied to every storage device listed. bfq is added by Aether Kernel; the others are stock.") {
+    val ioFooter = "Applied to every storage device listed." +
+        if (state.snapshot?.identity?.aether != null) " bfq is added by Aether Kernel; the others are stock." else ""
+    if (queues.isNotEmpty()) InsetGroup("I/O scheduler", footer = ioFooter) {
         val common = queues.map { it.schedulers.toSet() }.reduce { a, b -> a intersect b }.toList()
         val actives = queues.mapNotNull { it.active }.toSet()
         item(BadgeInset) {
@@ -151,8 +153,8 @@ private fun MemoryTab(state: UiState, onIoScheduler: (String) -> Unit, onSwappin
 private fun ThermalTab(state: UiState) {
     val c = Ios.colors
     val zones = state.snapshot?.thermal.orEmpty()
-    Banner("Thermal management is read-only. Aether keeps every stock thermal zone, trip point and the " +
-        "Qualcomm LMh hardware limiter unchanged.", Icons.Rounded.Thermostat, c.red)
+    Banner("Thermal management is read-only: every thermal zone, trip point and the Qualcomm LMh " +
+        "hardware limiter stay as the kernel sets them.", Icons.Rounded.Thermostat, c.red)
     if (zones.isEmpty()) {
         Banner("Thermal zones are not readable${if (!state.canWrite) " without root" else ""}.", Icons.Rounded.Info, c.gray); return
     }
@@ -180,7 +182,7 @@ private fun KernelTab(state: UiState, onLoadConfig: () -> Unit) {
     LaunchedEffect(state.canWrite) { if (state.root == RootState.GRANTED) onLoadConfig() }
     InsetGroup(a?.name ?: "Kernel") {
         item(BadgeInset) { ListRow("Release", value = id?.release ?: "—", icon = Icons.Rounded.DeveloperBoard, iconColor = c.accent) }
-        item { ListRow("Aether version", value = a?.let { "${it.version} (${it.codename})" } ?: "not detected") }
+        a?.let { item { ListRow("Aether version", value = "${it.version} (${it.codename})") } }
         a?.let { item { ListRow("Built for", value = romFamilyLabel(it.base)) } }
         item { ListRow("Build", value = id?.procVersion?.let { v -> Regex("#\\S+ .*").find(v)?.value } ?: "—") }
         item { ListRow("Compiler", value = id?.procVersion?.let(::compilerOf) ?: "—") }

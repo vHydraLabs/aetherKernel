@@ -11,9 +11,9 @@ setup_flashable
 print_title "Magisk $MAGISK_VER for aetherOS"
 
 is_mounted /data || mount /data || is_mounted /cache || mount /cache
-# aetherOS' Magisk modules (SystemUI, see aetheros/systemui; Lawnchair motion, see
-# aetheros/lawnchair; liquid glass, see aetheros/glass): the previous build's go first, before anything here can
-# stop, so they never run on another system.
+# aetherOS' Magisk modules (SystemUI, see aetheros/systemui; liquid glass, see
+# aetheros/glass): the previous build's go first, before anything here can stop,
+# so they never run on another system. aetheros-lawnchair: up to 20270101-1905.
 for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
   rm -rf /data/adb/modules/$m /data/adb/modules_update/$m 2>/dev/null
 done
@@ -81,8 +81,8 @@ else
   ui_print "- The Magisk app installs itself at the first boot (aetherOS setup)"
 fi
 
-# aetherOS' Magisk modules: SystemUI with aetherOS' code changes, and Lawnchair's
-# icon launch animation. The Magisk app's module switch turns each off; each also
+# aetherOS' Magisk modules: SystemUI with aetherOS' code changes, and liquid glass
+# for Android's dialogs and menus. The Magisk app's module switch turns each off; each also
 # turns itself off after a crash loop or failed boots (its module/service.sh).
 install_module() {  # id, name, what stays without it
   local M=/data/adb/modules/$1
@@ -103,7 +103,6 @@ install_module() {  # id, name, what stays without it
   fi
 }
 install_module aetheros-systemui "aetherOS SystemUI" "LineageOS' SystemUI stays"
-install_module aetheros-lawnchair "aetherOS Lawnchair motion" "Lawnchair stays as it is"
 install_module aetheros-liquidglass "aetherOS liquid glass" "dialogs and menus stay as they are"
 
 recovery_cleanup

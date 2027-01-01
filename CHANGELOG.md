@@ -42,10 +42,6 @@
   shutdown animation with the same dots.
 - SystemUI code changes, as a Magisk module that turns itself off after
   repeated crashes: ColorOS-style thick pill brightness slider in Quick Settings.
-- Lawnchair: its own app launch animation (the app grows out of its icon while
-  the home screen blurs behind it), spring curves; a Magisk module with one
-  privileged permission, that turns itself off on a crash loop. Recents and
-  gestures stay with LineageOS' launcher.
 - Now Bar on the lock screen: a frosted glass pill with the music playing
   (cover, title, play/pause) or the charge level.
 - Media player in frosted glass (blurred cover behind it).
@@ -55,8 +51,14 @@
   Notification cards get a glass rim.
 - New Magisk module aetheros-liquidglass, installed by default: Android's own
   dialogs and menus in glass, in every app that uses them.
-- The default home app is LineageOS' own launcher again; Lawnchair stays
-  installed as a choice. A phone still on Lawnchair goes back once.
+- Lawnchair removed (with its animation module): LineageOS' own launcher is
+  the home app again, with aetherOS' spring launch and close motion and its
+  home-screen blur. A phone still on Lawnchair goes back to it once and the
+  Lawnchair left in /data is uninstalled.
+- aetherKernel removed: boot and dtbo are LineageOS' own, with LineageOS'
+  kernel (open source, built for this nightly). Aether Kernel Manager works
+  with it through the standard kernel interfaces and shows only what that
+  kernel has (no GPU overclock, no bfq).
 - Fix: aetherOS' Magisk modules and the Magisk app were skipped without a word
   when recovery could not reach /data/adb (after Format Data, or with /data
   encrypted). The boot image now carries aetherOS setup (Magisk's overlay.d),
