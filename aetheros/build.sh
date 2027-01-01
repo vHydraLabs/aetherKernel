@@ -537,21 +537,28 @@ put product "$A/fonts/InterVariable.ttf" /fonts/AetherClock.ttf
 mkd product /app/Lawnchair
 put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk
 # Lawnchair as the default home app on a new install (or after Format Data):
-# PackageManager reads etc/preferred-apps of every system partition for a new
-# user, and at system ready passes the preferred home activity to RoleManager
-# (PreferredActivityHelper.updateDefaultHomeNotLocked). Both launchers have the
-# same HOME priority, so without this there is no default. A phone that already
-# has a home app keeps it.
+# The default home app: LineageOS' own launcher (Trebuchet, Launcher3QuickStep),
+# which also runs recents and the gesture animations; Lawnchair stays installed
+# as a choice. PackageManager reads etc/preferred-apps of every system partition
+# for a new user, and at system ready passes the preferred home activity to
+# RoleManager (PreferredActivityHelper.updateDefaultHomeNotLocked). Both
+# launchers have the same HOME priority, so without this there is no default.
+# A phone that already has a home app keeps it, except one still on Lawnchair
+# from the builds that made it the default: aetheros-setup.sh moves that one
+# back once.
 st=$(debugfs -R "stat /etc/preferred-apps" "$W/product.img" 2>&1 || true)
 if grep -q "File not found" <<< "$st"; then mkd product /etc/preferred-apps; fi
-grep -q '"app.lawnchair.LawnchairLauncher"' <<< "$lawnchair_manifest" \
-  || die "Lawnchair's home activity is not app.lawnchair.LawnchairLauncher"
+[ "$("$BT/aapt2" dump packagename "$W/apks/Launcher3QuickStep.apk")" = com.android.launcher3 ] \
+  || die "Launcher3QuickStep is not com.android.launcher3"
+"$BT/aapt2" dump xmltree --file AndroidManifest.xml "$W/apks/Launcher3QuickStep.apk" \
+  | grep -q '"com.android.launcher3.uioverrides.QuickstepLauncher"' \
+  || die "Trebuchet's home activity is not com.android.launcher3.uioverrides.QuickstepLauncher"
 cat > "$W/preferred-home.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>
-<!-- aetherOS: Lawnchair is the default home app. -->
+<!-- aetherOS: LineageOS' own launcher is the default home app. -->
 <preferred-activities>
-    <item name="app.lawnchair/app.lawnchair.LawnchairLauncher" match="100000" always="true" set="1">
-        <set name="app.lawnchair/app.lawnchair.LawnchairLauncher" />
+    <item name="com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher" match="100000" always="true" set="1">
+        <set name="com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher" />
         <filter>
             <action name="android.intent.action.MAIN" />
             <cat name="android.intent.category.HOME" />

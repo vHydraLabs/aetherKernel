@@ -7,7 +7,10 @@
 #                   be read, so in recovery it often cannot.
 #   boot-completed  installs the Magisk app (/product/etc/aetheros/Magisk.apk)
 #                   if it is not installed (an app removed by hand stays so
-#                   until the next build).
+#                   until the next build). Once ever: a phone still on
+#                   Lawnchair as home, the default of the builds up to
+#                   20270101-1905, goes back to LineageOS' launcher, now the
+#                   default; a home app chosen after that stays.
 # A module turned off or removed in the Magisk app stays so until the next build.
 # Log: /data/adb/aetheros/setup.log
 SRC=/product/etc/aetheros
@@ -47,8 +50,19 @@ post-fs-data)
   echo "$build" > $A/setup.build
   ;;
 boot-completed)
-  [ "$(cat $A/app.build 2>/dev/null)" = "$build" ] && exit 0
   sleep 5
+  if [ ! -f $A/home.default ]; then
+    home=$(cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null)
+    if [ "$home" = app.lawnchair ] && pm path com.android.launcher3 >/dev/null 2>&1; then
+      if cmd role add-role-holder --user 0 android.app.role.HOME com.android.launcher3 >/dev/null 2>&1; then
+        log "home: Lawnchair -> LineageOS' launcher"
+      else
+        log "home: could not switch to LineageOS' launcher"
+      fi
+    fi
+    touch $A/home.default
+  fi
+  [ "$(cat $A/app.build 2>/dev/null)" = "$build" ] && exit 0
   if ! pm path com.topjohnwu.magisk >/dev/null 2>&1; then
     if pm install -r $SRC/Magisk.apk >/dev/null 2>&1; then log "Magisk app: installed"
     else log "Magisk app: could not be installed"; fi

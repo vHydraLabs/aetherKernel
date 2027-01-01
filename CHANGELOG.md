@@ -55,6 +55,8 @@
   Notification cards get a glass rim.
 - New Magisk module aetheros-liquidglass, installed by default: Android's own
   dialogs and menus in glass, in every app that uses them.
+- The default home app is LineageOS' own launcher again; Lawnchair stays
+  installed as a choice. A phone still on Lawnchair goes back once.
 - Fix: aetherOS' Magisk modules and the Magisk app were skipped without a word
   when recovery could not reach /data/adb (after Format Data, or with /data
   encrypted). The boot image now carries aetherOS setup (Magisk's overlay.d),
