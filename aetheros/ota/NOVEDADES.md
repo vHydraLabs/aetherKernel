@@ -19,6 +19,9 @@ versión antes de instalarla.
 - Ajustes: fondo gris claro neutro con tarjetas blancas de día; fondo negro con tarjetas gris oscuro de noche.
 - Animación de inicio nueva: "aetherOS" se derrite en dos puntos blancos que giran mientras arranca el teléfono; al final se vuelven cuatro, se funden en un cuadrado que brilla y llena la pantalla de blanco, y aparece la pantalla de bloqueo. Animación de apagado nueva con los mismos puntos.
 - Control de brillo de la cortina como píldora gruesa, al estilo ColorOS. Es un cambio en el código de SystemUI que viene como módulo de Magisk: se puede apagar desde la app de Magisk y se apaga solo si SystemUI se cuelga varias veces seguidas.
+- Reloj grande y en negrita en la pantalla de bloqueo.
+- Manteniendo apretada la pantalla de bloqueo se abre el editor nuevo: deslizá entre los fondos de aetherOS (o elegí una foto), tocá Personalizar, elegí la fuente del reloj y si el fondo va en la pantalla de bloqueo, en la de inicio o en las dos. La fuente del reloj cambia al instante, sin reiniciar (necesita root).
+- Dos fuentes nuevas para el reloj: Outfit y Space Grotesk.
 
 **Sistema**
 - aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.

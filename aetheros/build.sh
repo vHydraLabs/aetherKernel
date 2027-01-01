@@ -394,7 +394,7 @@ name=aetherOS SystemUI
 version=$BUILD_ID
 versionCode=$BUILD_TS
 author=aetherOS
-description=SystemUI with aetherOS' changes (ColorOS-style brightness slider). Turn it off here to go back to LineageOS' SystemUI.
+description=SystemUI with aetherOS' changes (ColorOS-style brightness slider, bold lock screen clock in the font chosen in aetherSettings, long press on the lock screen opens aetherOS' editor). Turn it off here to go back to LineageOS' SystemUI.
 aetherosFingerprint=$sysfp_new
 EOP
 (cd "$W/sysui-module" && rm -f "$W/z/aetheros/magisk/aetheros-systemui.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-systemui.zip" .)
@@ -434,9 +434,10 @@ debugfs -R "ls /fonts" "$W/product.img" 2>/dev/null | grep -q GoogleSansFlex || 
 python3 -I "$A/fonts/gen_fonts.py" "$W/fonts_customization-lineage.xml" "$W/fonts_customization.xml"
 put product "$W/fonts_customization.xml" /etc/fonts_customization.xml
 for f in InterVariable.ttf InterVariable-Italic.ttf Fraunces.ttf Fraunces-Italic.ttf \
-         Newsreader.ttf Newsreader-Italic.ttf Manrope.ttf Doto.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
+         Newsreader.ttf Newsreader-Italic.ttf Manrope.ttf Doto.ttf Outfit.ttf SpaceGrotesk.ttf; do put product "$A/fonts/$f" "/fonts/$f"; done
 # The lock screen/AOD clock's own file (Inter until a clock font is chosen in
-# Aether Kernel Manager > aetherSettings, which bind-mounts another over it at boot).
+# aetherSettings: aetherOS' SystemUI module loads the chosen file itself, and a boot
+# script bind-mounts it over this one for when the module is off).
 put product "$A/fonts/InterVariable.ttf" /fonts/AetherClock.ttf
 mkd product /app/Lawnchair
 put product "$W/dl/Lawnchair.apk" /app/Lawnchair/Lawnchair.apk

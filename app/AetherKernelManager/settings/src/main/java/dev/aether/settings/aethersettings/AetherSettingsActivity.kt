@@ -84,7 +84,8 @@ private fun AetherSettingsScreen(shell: RootShell) {
         if (busy) return
         busy = true
         scope.launch {
-            error = withContext(Dispatchers.IO) { AetherFonts.apply(shell, system, clock) }
+            val before = (state as? AetherFonts.State.Ready)?.clock ?: clock
+            error = withContext(Dispatchers.IO) { AetherFonts.applyAll(shell, system, clock, before) }
             state = withContext(Dispatchers.IO) { AetherFonts.read(shell) }
             busy = false
         }
@@ -99,12 +100,12 @@ private fun AetherSettingsScreen(shell: RootShell) {
                 Banner("Las fuentes no están en esta versión del sistema: hace falta aetherOS 27 o más nuevo.",
                     Icons.Rounded.Info, c.orange)
             is AetherFonts.State.Ready -> {
-                FaceGroup("Fuente del reloj", "El reloj grande de la pantalla de bloqueo y de la pantalla siempre encendida.",
+                FaceGroup("Fuente del reloj", "El reloj grande de la pantalla de bloqueo y de la pantalla siempre encendida. Cambia al instante.",
                     AetherFonts.CLOCK_FACES, s.clock, busy) { choose(s.system, it) }
                 FaceGroup("Fuente del sistema", "Menús, Ajustes y el texto de las apps que usan la fuente del sistema.",
                     AetherFonts.SYSTEM_FACES, s.system, busy) { choose(it, s.clock) }
-                if (booted != null && s != booted) {
-                    Banner("Las fuentes cambian al reiniciar el teléfono.", Icons.Rounded.Info)
+                if (booted != null && s.system != booted?.system) {
+                    Banner("La fuente del sistema cambia al reiniciar el teléfono.", Icons.Rounded.Info)
                     PillButton("Reiniciar ahora", style = ButtonStyle.Tinted, modifier = Modifier.fillMaxWidth(),
                         onClick = { scope.launch(Dispatchers.IO) { AetherFonts.reboot(shell) } })
                 }

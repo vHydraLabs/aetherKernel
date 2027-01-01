@@ -14,7 +14,14 @@ import dev.aether.kernelmanager.root.RootShell
  * boot script (post-fs-data.d, run by Magisk or KernelSU before zygote starts)
  * that bind-mounts another face, also in /product/fonts, over them;
  * it takes effect at the next reboot. Choosing Inter for both removes the script.
- * Manrope is for the system font only, Doto (dot matrix) for the clock only.
+ * Manrope is for the system font only; Doto (dot matrix), Outfit and Space
+ * Grotesk for the clock only.
+ *
+ * The clock also changes at once: aetherOS' SystemUI (the aetheros-systemui
+ * Magisk module) takes its font from Settings.Secure "aetheros_clock_font" (a file
+ * name in /product/fonts) when it starts, so a new clock font is written there
+ * and SystemUI is restarted. The boot script keeps the same choice for when the
+ * module is off.
  */
 object AetherFonts {
     enum class Face(val key: String, val label: String, val regular: String?, val italic: String?) {
@@ -25,10 +32,17 @@ object AetherFonts {
         MANROPE("manrope", "Manrope", "Manrope.ttf", "Manrope.ttf"),
         /** Clock only: dot matrix, its weight axis animated by the clock like Inter's. */
         DOTO("doto", "Doto", "Doto.ttf", null),
+        /** Clock only: geometric, rounded. */
+        OUTFIT("outfit", "Outfit", "Outfit.ttf", null),
+        /** Clock only: grotesque, a little technical. Weights 300-700. */
+        SPACE_GROTESK("spacegrotesk", "Space Grotesk", "SpaceGrotesk.ttf", null),
     }
 
     val SYSTEM_FACES = listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER, Face.MANROPE)
-    val CLOCK_FACES = listOf(Face.INTER, Face.FRAUNCES, Face.NEWSREADER, Face.DOTO)
+    val CLOCK_FACES = listOf(Face.INTER, Face.OUTFIT, Face.SPACE_GROTESK, Face.FRAUNCES, Face.NEWSREADER, Face.DOTO)
+
+    /** Settings.Secure key read by aetherOS' SystemUI (aetheros/systemui/smali/.../ClockFont.smali). */
+    const val CLOCK_SETTING = "aetheros_clock_font"
 
     const val FONTS = "/product/fonts"
     const val SCRIPT = "/data/adb/post-fs-data.d/aetheros-fonts.sh"
@@ -43,15 +57,28 @@ object AetherFonts {
 
     fun read(shell: RootShell): State {
         val files = Face.entries.mapNotNull { it.regular }.distinct().joinToString(" ") { "$FONTS/$it" }
-        val r = shell.run("ls $FONTS/$CLOCK $files >/dev/null && echo AETHER; cat $SCRIPT 2>/dev/null")
+        val r = shell.run("ls $FONTS/$CLOCK $files >/dev/null && echo AETHER; " +
+            "echo \"clock-setting=$(settings get secure $CLOCK_SETTING)\"; cat $SCRIPT 2>/dev/null")
         if (r.exitCode == -1) return State.NoRoot
         if (!r.output.lineSequence().any { it.trim() == "AETHER" }) return State.NotAetherOS
-        val line = r.output.lineSequence().firstOrNull { it.startsWith(MARK) } ?: return State.Ready(Face.INTER, Face.INTER)
+        val setting = r.output.lineSequence().firstOrNull { it.startsWith("clock-setting=") }
+            ?.removePrefix("clock-setting=")?.trim()
+        val fromSetting = CLOCK_FACES.firstOrNull { it.regular != null && it.regular == setting }
+        val line = r.output.lineSequence().firstOrNull { it.startsWith(MARK) }
+            ?: return State.Ready(Face.INTER, fromSetting ?: Face.INTER)
         val kv = line.removePrefix(MARK).trim().split(' ').mapNotNull {
             it.split('=').takeIf { p -> p.size == 2 }?.let { p -> p[0] to p[1] }
         }.toMap()
         fun face(k: String, allowed: List<Face>) = allowed.firstOrNull { it.key == kv[k] } ?: Face.INTER
-        return State.Ready(face("system", SYSTEM_FACES), face("clock", CLOCK_FACES))
+        return State.Ready(face("system", SYSTEM_FACES), fromSetting ?: face("clock", CLOCK_FACES))
+    }
+
+    /** The shell command that sets the clock font at once: the setting, then SystemUI restarted. */
+    fun clockCommand(clock: Face): String {
+        require(clock in CLOCK_FACES)
+        val set = clock.regular?.let { "settings put secure $CLOCK_SETTING $it" } ?: "settings delete secure $CLOCK_SETTING"
+        // SystemUI is a persistent app: Android starts it again at once.
+        return "$set && { p=$(pidof com.android.systemui); [ -z \"\$p\" ] || kill \$p; }"
     }
 
     fun script(system: Face, clock: Face): String = buildString {
@@ -81,6 +108,17 @@ object AetherFonts {
                 "chmod 755 $SCRIPT.tmp && mv -f $SCRIPT.tmp $SCRIPT"
         }
         val r = shell.run(cmd)
+        return if (r.exitCode == 0) null else r.output.ifBlank { "error ${r.exitCode}" }
+    }
+
+    /**
+     * Saves both choices (the boot script) and, if the clock changed, applies it
+     * now. null on success, else the error.
+     */
+    fun applyAll(shell: RootShell, system: Face, clock: Face, clockBefore: Face): String? {
+        apply(shell, system, clock)?.let { return it }
+        if (clock == clockBefore) return null
+        val r = shell.run(clockCommand(clock))
         return if (r.exitCode == 0) null else r.output.ifBlank { "error ${r.exitCode}" }
     }
 

@@ -40,6 +40,29 @@ class AetherFontsTest {
 
     @Test(expected = IllegalArgumentException::class) fun manropeIsNotAClockFont() { AetherFonts.script(Face.INTER, Face.MANROPE) }
 
+    @Test fun clockCommandSetsTheSettingAndRestartsSystemUI() {
+        val c = AetherFonts.clockCommand(Face.OUTFIT)
+        assertTrue(c.startsWith("settings put secure aetheros_clock_font Outfit.ttf && "))
+        assertTrue(c.contains("pidof com.android.systemui"))
+    }
+
+    @Test fun interClockDeletesTheSetting() {
+        assertTrue(AetherFonts.clockCommand(Face.INTER).startsWith("settings delete secure aetheros_clock_font && "))
+    }
+
+    @Test fun newClockFacesMountOverTheClockFile() {
+        assertEquals(listOf("m SpaceGrotesk.ttf AetherClock.ttf"), mounts(Face.INTER, Face.SPACE_GROTESK))
+    }
+
+    /** The values the SystemUI class accepts: [A-Za-z0-9_-]{1,64}.ttf. */
+    @Test fun clockFileNamesPassSystemUIsCheck() {
+        AetherFonts.CLOCK_FACES.mapNotNull { it.regular }.forEach {
+            assertTrue(it, Regex("[A-Za-z0-9_-]{1,64}\\.ttf").matches(it))
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun manropeHasNoClockCommand() { AetherFonts.clockCommand(Face.MANROPE) }
+
     /** A sample for a shell run (build/aether-fonts-sample.sh), outside the JVM. */
     @Test fun writeSample() {
         File("build").mkdirs()

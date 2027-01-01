@@ -19,7 +19,14 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from patches import PATCHES  # noqa: E402
+from patches import ADD, PATCHES  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def code_lines(text):
+    """Instruction lines, without comments and blank lines."""
+    return [ln.split("#")[0].strip() for ln in text.splitlines() if ln.split("#")[0].strip()]
 
 
 def run(*cmd):
@@ -66,6 +73,15 @@ def main():
         open(path, "w").write(text.replace(old, new))
         done.setdefault(hits[0], []).append(why)
         print(f"build_systemui: {rel}: {why}")
+    for rel, d in ADD:
+        if d not in src:
+            sys.exit(f"build_systemui: {d} not in the APK, for {rel}")
+        if any(os.path.exists(os.path.join(src[x], rel)) for x in dexes):
+            sys.exit(f"build_systemui: {rel} already exists in SystemUI")
+        os.makedirs(os.path.dirname(os.path.join(src[d], rel)), exist_ok=True)
+        shutil.copyfile(os.path.join(HERE, "smali", rel), os.path.join(src[d], rel))
+        done.setdefault(d, []).append("new class " + rel)
+        print(f"build_systemui: {rel}: added to {d}")
     new_dex = {}
     for d in dexes:
         if d not in done:
@@ -81,9 +97,13 @@ def main():
         for rel, old, new, why in PATCHES:
             p = os.path.join(back, rel)
             if os.path.exists(p):
-                first = new.strip().splitlines()[0].split("#")[0].strip()
-                if first not in open(p).read():
+                have = set(code_lines(open(p).read()))
+                added = [ln for ln in code_lines(new) if ln not in code_lines(old)]
+                if not added or any(ln not in have for ln in added):
                     sys.exit(f"build_systemui: {rel} does not read back with its change ({why})")
+        for rel, dd in ADD:
+            if dd == d and not os.path.exists(os.path.join(back, rel)):
+                sys.exit(f"build_systemui: {rel} missing from the new {d}")
         n_orig = len(glob.glob(os.path.join(src[d], "**", "*.smali"), recursive=True))
         n_back = len(glob.glob(os.path.join(back, "**", "*.smali"), recursive=True))
         if n_orig != n_back:

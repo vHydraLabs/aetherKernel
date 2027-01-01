@@ -301,6 +301,19 @@ ACCENT_COLORS = {
 # aetherOS: flashlight and camera, changeable in Wallpaper & style.
 LOCK_SHORTCUTS = ["bottom_start:flashlight", "bottom_end:camera"]
 
+# Lock screen clock, ColorOS-like: larger (the large clock, shown with no
+# notifications, stacks hours over minutes; the small one, with notifications, is
+# one line). Per screen height bucket, as SystemUI's own values; the S20 FE
+# (914 dp tall) takes h800dp. Bolder glyphs: aetheros/systemui/patches.py.
+CLOCK_DIMENS = {
+    "large_clock_text_size": {"": "170dp", "h700dp": "200dp", "h800dp": "230dp"},
+    "small_clock_text_size": {"": "100dp"},
+}
+# Long press on the lock screen: straight to aetherOS' wallpaper and clock picker
+# (aetherSettings), as HyperOS does; AOSP has it off. SystemUI opens the picker
+# with ACTION_SET_WALLPAPER, limited to this package.
+WALLPAPER_PICKER = "dev.aether.settings"
+
 PSEUDO = re.compile(r"(^|-)(en-rXA|ar-rXB|en-rXC)(-|$)")   # developer pseudo-locales
 LEFTOVER = re.compile(r"lineage|لینیِج", re.I)
 
@@ -666,6 +679,27 @@ def main():
         '    <bool name="custom_lockscreen_shortcuts_enabled">true</bool>\n</resources>\n')
     report.append("com.android.systemui           array/config_keyguardQuickAffordanceDefaults flashlight, camera")
 
+    # Lock screen clock size, long press to the picker.
+    for n, cfgs in CLOCK_DIMENS.items():
+        if rom.configs("SystemUI.apk", "dimen/" + n) != set(cfgs):
+            sys.exit(f"SystemUI: dimen/{n} configs are {rom.configs('SystemUI.apk', 'dimen/' + n)}, "
+                     f"expected {sorted(cfgs)}")
+        for cfg, v in cfgs.items():
+            d = res_dir("values", cfg)
+            prev = files["SystemUI.apk"].get(f"{d}/aetheros_clock.xml", "")
+            files["SystemUI.apk"][f"{d}/aetheros_clock.xml"] = prev + f'    <dimen name="{n}">{v}</dimen>\n'
+    for res in ("bool/long_press_keyguard_customize_lockscreen_enabled", "string/config_wallpaperPickerPackage"):
+        if rom.configs("SystemUI.apk", res) != {""}:
+            sys.exit(f"SystemUI.apk: {res} not found or changed: is this the right build?")
+    files["SystemUI.apk"]["values/aetheros_clock.xml"] += (
+        '    <bool name="long_press_keyguard_customize_lockscreen_enabled">true</bool>\n'
+        f'    <string name="config_wallpaperPickerPackage" translatable="false">{WALLPAPER_PICKER}</string>\n')
+    for rel in [r for r in files["SystemUI.apk"] if r.endswith("/aetheros_clock.xml")]:
+        files["SystemUI.apk"][rel] = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+                                      + files["SystemUI.apk"][rel] + '</resources>\n')
+    report.append("com.android.systemui           dimen/large,small_clock_text_size          larger clock")
+    report.append("com.android.systemui           long press on the lock screen             aetherOS picker")
+
     # Build one overlay per target.
     built = []
     for apk in sorted(set(want) | set(files)):
@@ -713,6 +747,15 @@ def main():
                          f"{got.res.get('bool/custom_lockscreen_shortcuts_enabled')}")
             if "array/config_keyguardQuickAffordanceDefaults" not in got.res:
                 sys.exit(f"{out_apk}: config_keyguardQuickAffordanceDefaults missing")
+            for n, cfgs in CLOCK_DIMENS.items():
+                r = {re.sub(r"-v\d+$", "", c): v for c, v in got.res.get("dimen/" + n, {}).items()}
+                if r != {c: f"{float(v[:-2]):.6f}dp" for c, v in cfgs.items()}:
+                    sys.exit(f"{out_apk}: dimen/{n} reads back as {got.res.get('dimen/' + n)}")
+            if got.res.get("bool/long_press_keyguard_customize_lockscreen_enabled") != {"": "true"}:
+                sys.exit(f"{out_apk}: long_press_keyguard_customize_lockscreen_enabled reads back wrong")
+            if got.string("config_wallpaperPickerPackage").get("") != WALLPAPER_PICKER:
+                sys.exit(f"{out_apk}: config_wallpaperPickerPackage reads back as "
+                         f"{got.string('config_wallpaperPickerPackage')}")
         if apk in AMOLED_APPS:
             for col in AMOLED_COLORS:
                 r = got.res.get("color/settingslib_materialColor" + col, {})

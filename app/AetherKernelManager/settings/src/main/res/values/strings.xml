@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name" translatable="false">aetherSettings</string>
     <string name="aether_settings_title" translatable="false">aetherSettings</string>
+    <string name="lock_style_title">Pantalla de bloqueo</string>
     <string name="aether_settings_summary">Fuentes, límite de carga, DNS privado y apps ocultas</string>
     <string name="hidden_title">Apps ocultas</string>
 </resources>

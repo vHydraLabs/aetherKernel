@@ -27,6 +27,10 @@
   over a stronger shade blur (48 dp).
 - Settings and the system settings apps: neutral light grey pages with white
   cards by day, black pages with dark grey cards at night.
+- Lock screen: bigger (230 dp) bold clock; a long press opens aetherSettings'
+  editor (wallpapers as cards, gallery photo, clock font, lock/home/both).
+  The clock font applies at once (SystemUI reads Settings.Secure
+  aetheros_clock_font). New clock fonts: Outfit and Space Grotesk (SIL OFL).
 - The whole platform (framework, SystemUI, Settings and the other platform
   apps, 71 APKs) is signed with aetherOS' own platform key instead of
   LineageOS', so SystemUI and Settings can be changed beyond overlays.

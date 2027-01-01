@@ -1,0 +1,8 @@
+# file name<TAB>label, in picker order (gen_picker_wallpapers.py)
+copacabana.jpg	Copacabana
+atlantico.jpg	Atlántico
+ondas.jpg	Ondas
+areia.jpg	Areia
+grafito.jpg	Grafito
+nevoa.jpg	Névoa
+noite.jpg	Noite
