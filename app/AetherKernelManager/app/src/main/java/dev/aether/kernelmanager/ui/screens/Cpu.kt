@@ -68,16 +68,27 @@ private fun Policy(p: CpuPolicy, enabled: Boolean, onGovernor: (CpuPolicy, Strin
             val total = p.timeInState.values.sum().coerceAtLeast(1)
             item {
                 GroupContent {
-                    androidx.compose.material3.Text("Time in state since boot", style = Ios.type.footnote, color = c.secondaryLabel)
-                    p.timeInState.entries.sortedByDescending { it.value }.take(5).forEach { (f, t) ->
+                    androidx.compose.material3.Text("Time at each frequency since boot (${formatDuration(total)})",
+                        style = Ios.type.footnote, color = c.secondaryLabel)
+                    p.timeInState.entries.sortedBy { it.key }.forEach { (f, t) ->
                         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             androidx.compose.material3.Text(khz(f), style = Ios.type.footnote, color = c.label, modifier = Modifier.padding(end = 12.dp))
                             Box(Modifier.weight(1f)) { Bar(t.toFloat() / total, c.accent) }
-                            androidx.compose.material3.Text("${t * 100 / total}%", style = Ios.type.footnote, color = c.secondaryLabel, modifier = Modifier.padding(start = 12.dp))
+                            androidx.compose.material3.Text("${t * 100 / total}% · ${formatDuration(t)}", style = Ios.type.footnote, color = c.secondaryLabel, modifier = Modifier.padding(start = 12.dp))
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** cpufreq stats count in 10 ms units. */
+internal fun formatDuration(units10ms: Long): String {
+    val s = units10ms / 100
+    return when {
+        s >= 3600 -> "${s / 3600} h ${s % 3600 / 60} min"
+        s >= 60 -> "${s / 60} min"
+        else -> "$s s"
     }
 }

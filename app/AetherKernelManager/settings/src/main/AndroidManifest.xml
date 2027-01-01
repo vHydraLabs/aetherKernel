@@ -41,6 +41,16 @@
             android:taskAffinity="dev.aether.settings.hidden"
             android:label="@string/hidden_title" />
 
+        <!-- Charge limit in Quick Settings. -->
+        <service
+            android:name=".battery.ChargeLimitTileService"
+            android:label="Límite de carga"
+            android:icon="@drawable/ic_tile_charge"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+
         <!-- *<code># and call, in the Phone app: Telecom asks this service about every
              outgoing call; it catches only the code set in aetherSettings. Bound only by
              Telecom (the permission), used only while the app holds the CALL_REDIRECTION role. -->

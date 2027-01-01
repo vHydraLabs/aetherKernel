@@ -148,7 +148,8 @@ STRINGS = {
         "list_build_version_date": const(f"{NAME} {VERSION} - %2$s"),
         "header_download_url": const("github.com/vHydraLabs/aetherKernel"),
         "menu_downloads_url": const(f"{REPO}/releases"),
-        "menu_changelog_url": const(f"{REPO}/releases"),
+        # "Recent changes" in the Updater's menu: what each build brings, in Spanish.
+        "menu_changelog_url": const(f"{REPO}/blob/{BRANCH}/aetheros/ota/NOVEDADES.md"),
         "report_issue_url": const(f"{REPO}/issues"),
         "blocked_update_info_url": const(f"{DOCS}#updates"),
         "updater_server_url": const(OTA_URL),
@@ -225,6 +226,34 @@ QS_TILE_DIMENS = {
     "common_tile_default_active_icon_corner_radius": "50dp",
     "common_tile_default_inactive_icon_corner_radius": "50dp",
 }
+
+# Notifications (ColorOS-like separate cards): every card fully round, also where two
+# cards meet (LineageOS squares those corners to 4 dp), and 8 dp of air between cards
+# (NotificationStackScrollLayout's padding between elements, 2 dp upstream).
+NOTIF_DIMENS = {
+    "notification_corner_radius": "30dp",
+    "notification_corner_radius_small": "30dp",
+    "notification_divider_height": "8dp",
+}
+
+# Volume panel: a wider, taller vertical slider (52 x 254 dp -> 64 x 280 dp), the
+# panel and the floating sliders as pills, the ringer mode button as a circle.
+VOLUME_DIMENS = {
+    "volume_dialog_width": "72dp",
+    "volume_dialog_window_width": "188dp",
+    "volume_dialog_slider_width": "64dp",
+    "volume_dialog_slider_height": "280dp",
+    "volume_dialog_background_corner_radius": "36dp",
+    "volume_dialog_floating_slider_background_corner_radius": "32dp",
+    "volume_dialog_ringer_selected_button_background_radius": "24dp",
+}
+
+SYSUI_DIMENS = {**QS_TILE_DIMENS, **NOTIF_DIMENS, **VOLUME_DIMENS}
+
+# AMOLED shade: optional (aetherSettings turns it on with `cmd overlay enable`), so a
+# separate, non-static overlay on android. At night the shade's panels are pure black
+# and opaque; by day they are the glass ones.
+AMOLED_SHADE = "AmoledShade"
 
 # Dark mode, AMOLED: SettingsLib's page backgrounds (each app's own colours, which
 # point at Android's dynamic system_* colours) in pure black at night; cards
@@ -333,12 +362,13 @@ def escape(v):
     return v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def manifest(pkg, target):
+def manifest(pkg, target, static=True):
+    prio = f' android:isStatic="true" android:priority="{PRIORITY}"' if static else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{pkg}" android:versionCode="{VERSION}" android:versionName="{VERSION}">
     <application android:hasCode="false" />
-    <overlay android:targetPackage="{target}" android:isStatic="true" android:priority="{PRIORITY}" />
+    <overlay android:targetPackage="{target}"{prio} />
 </manifest>
 """
 
@@ -446,11 +476,19 @@ def main():
             if cfg is None:
                 sys.exit(f"framework-res: {res} has no {night or 'default'} config ({cfgs})")
             extra = f'\n          android:lStar="{lstar}"' if lstar is not None else ""
-            files.setdefault("framework-res.apk", {})[f"{res_dir('color', cfg)}/{res.split('/')[1]}.xml"] = (
+            glass_xml = (
                 '<?xml version="1.0" encoding="utf-8"?>\n'
                 '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
                 f'    <item android:color="@android:color/{color}"{extra}\n          android:alpha="{alpha}" />\n'
                 '</selector>\n')
+            files.setdefault("framework-res.apk", {})[f"{res_dir('color', cfg)}/{res.split('/')[1]}.xml"] = glass_xml
+            name = res.split('/')[1] + ".xml"
+            amoled = files.setdefault(AMOLED_SHADE, {})
+            amoled[f"{res_dir('color', cfg)}/{name}"] = glass_xml if not night else (
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<selector xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                '    <item android:color="#ff000000" />\n</selector>\n')
+    report.append("android (optional)             color/shade_panel_fg/bg_color           night: #000000 opaque (AMOLED shade)")
     if rom.configs("framework-res.apk", "color/shade_panel_scrim_color") != {""}:
         sys.exit("framework-res: shade_panel_scrim_color configs changed")
     files["framework-res.apk"]["color/shade_panel_scrim_color.xml"] = (
@@ -514,13 +552,15 @@ def main():
 
     # Quick Settings tile shapes.
     body = ""
-    for n, v in QS_TILE_DIMENS.items():
+    for n, v in SYSUI_DIMENS.items():
         if rom.configs("SystemUI.apk", "dimen/" + n) != {""}:
             sys.exit(f"SystemUI: dimen/{n} configs changed: {rom.configs('SystemUI.apk', 'dimen/' + n)}")
         body += f'    <dimen name="{n}">{v}</dimen>\n'
     files.setdefault("SystemUI.apk", {})["values/aetheros_dimens.xml"] = (
         f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}</resources>\n')
     report.append("com.android.systemui           dimen/common_tile_default_*_radius        round tiles and icons")
+    report.append("com.android.systemui           dimen/notification_*                      round cards, 8 dp apart")
+    report.append("com.android.systemui           dimen/volume_dialog_*                     wider pill slider")
 
     # AMOLED dark mode in Settings and the apps that use SettingsLib's colours.
     fw_ids = {}
@@ -548,7 +588,8 @@ def main():
     # Build one overlay per target.
     built = []
     for apk in sorted(set(want) | set(files)):
-        short = SHORT[apk]
+        short = "amoledShade" if apk == AMOLED_SHADE else SHORT[apk]
+        target = rom.apks["framework-res.apk" if apk == AMOLED_SHADE else apk].package
         src = os.path.join(work, short)
         for cfg, vals in want.get(apk, {}).items():
             body = "".join(f'    <string name="{n}">{escape(v)}</string>\n' for n, v in sorted(vals.items()))
@@ -557,7 +598,7 @@ def main():
         for rel, content in files.get(apk, {}).items():
             write(os.path.join(src, "res", rel), content, "wb" if isinstance(content, bytes) else "w")
         write(os.path.join(src, "AndroidManifest.xml"),
-              manifest(f"dev.aetheros.overlay.{short}", rom.apks[apk].package))
+              manifest(f"dev.aetheros.overlay.{short}", target, static=apk != AMOLED_SHADE))
         out_apk = os.path.join(o.out, f"AetherOS{short[0].upper() + short[1:]}Overlay.apk")
         link(o, src, out_apk)
         built.append(out_apk)
@@ -578,7 +619,7 @@ def main():
             if cfg not in gcfgs and not any(c.startswith(cfg) for c in gcfgs):
                 sys.exit(f"{out_apk}: {res} has no {cfg or 'default'} config ({sorted(gcfgs)})")
         if apk == "SystemUI.apk":
-            for n, v in QS_TILE_DIMENS.items():
+            for n, v in SYSUI_DIMENS.items():
                 if got.res.get("dimen/" + n) != {"": f"{float(v[:-2]):.6f}dp"}:
                     sys.exit(f"{out_apk}: dimen/{n} reads back as {got.res.get('dimen/' + n)}")
         if apk in AMOLED_APPS:
@@ -586,7 +627,7 @@ def main():
                 r = got.res.get("color/settingslib_materialColor" + col, {})
                 if r.get("night") != "#ff000000" or "" not in r:
                     sys.exit(f"{out_apk}: settingslib_materialColor{col} reads back as {r}")
-        if got.target != rom.apks[apk].package:
+        if got.target != target:
             sys.exit(f"{out_apk}: targets {got.target}")
         if apk == "LineageSetupWizard.apk":
             for d, want_json in lottie.items():

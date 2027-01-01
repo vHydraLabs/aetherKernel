@@ -13,6 +13,7 @@ class AetherApp : Application() {
     lateinit var probe: KernelProbe; private set
     lateinit var store: SettingsStore; private set
     lateinit var controller: KernelController; private set
+    lateinit var auto: dev.aether.kernelmanager.auto.AutoStore; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -21,5 +22,6 @@ class AetherApp : Application() {
         probe = KernelProbe(access, System.getProperty("os.version").orEmpty())
         store = SettingsStore(this)
         controller = KernelController(access, probe, store)
+        auto = dev.aether.kernelmanager.auto.AutoStore(this)
     }
 }

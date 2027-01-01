@@ -34,12 +34,15 @@ class KernelController(
         return results.filterNot { it.request.label.endsWith("(temporary)") && it is WriteOutcome.Applied }
     }
 
-    fun applyProfile(profile: Profile): List<WriteOutcome> {
+    /** [remember] = false: a per-app or game mode switch, which does not change the profile chosen in the app. */
+    fun applyProfile(profile: Profile, remember: Boolean = true): List<WriteOutcome> {
         val s = probe.snapshot()
         store.recordDefaultsIfFresh(s)
         val plan = Planner.plan(profile, s, store.defaults, store.custom)
         if (plan.isEmpty()) return emptyList()
-        return apply(plan).also { out -> if (out.none { it is WriteOutcome.Rejected || it is WriteOutcome.Failed }) store.activeProfile = profile }
+        return apply(plan).also { out ->
+            if (remember && out.none { it is WriteOutcome.Rejected || it is WriteOutcome.Failed }) store.activeProfile = profile
+        }
     }
 
     fun restoreDefaults(): List<WriteOutcome> {

@@ -119,6 +119,7 @@ fun DashboardScreen(state: UiState, scroll: ScrollState) {
             item { ListRow("Android", value = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})") }
             aether?.let { a -> item { ListRow("Kernel built for", value = romFamilyLabel(a.base)) } }
         }
+        StatsSection(state)
     }
 }
 

@@ -1,0 +1,32 @@
+# Novedades de aetherOS 27 Río de Janeiro
+
+Lo que trae cada versión, de la más nueva a la más vieja. Se abre desde
+**Ajustes → Actualizaciones → menú → Cambios recientes**, para ver qué trae una
+versión antes de instalarla.
+
+## Próxima versión
+
+**Apariencia**
+- Desenfoque real detrás de la cortina, Recientes y los diálogos. Se apaga solo con el ahorro de batería y se puede apagar en aetherSettings.
+- Notificaciones como tarjetas separadas, todas redondeadas, con más aire entre ellas.
+- Panel de volumen más ancho y más alto, en forma de píldora.
+- Cortina AMOLED (opcional, en aetherSettings): en modo oscuro, la cortina es negra y opaca.
+- Color de acento en aetherSettings: Blanco, Grafito, Azul Río, Verde mar, Arena o Automático (del fondo).
+- Recovery con el logo y la animación de aetherOS.
+
+**Aether Kernel Manager**
+- Pestaña Apps: perfil del kernel y 60/120 Hz por app, modo juego y medidor de FPS.
+- Botones en la cortina: perfil del kernel, modo juego, medidor de FPS y, en aetherSettings, límite de carga.
+- Estadísticas: salud de la batería, historial de temperatura, qué mantiene despierto al teléfono y el tiempo en cada frecuencia de la CPU.
+
+**Actualizaciones**
+- Esta página, en el menú de Actualizaciones.
+
+## 20261231-2205
+- Íconos nuevos en las apps del sistema, Kernel Manager y aetherSettings.
+- Apps ocultas: se abren marcando `*código#` y tocando llamar (antes `*#*#código#*#*`). Esa llamada no sale.
+
+## 20261231-2027
+- Botones redondos en la cortina.
+- Fuentes nuevas: Manrope para el sistema y Doto para el reloj.
+- Recovery de aetherOS, que acepta las actualizaciones de aetherOS.

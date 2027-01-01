@@ -2,6 +2,26 @@
 
 ## aetherOS 27 – Río de Janeiro (2026-12-30)
 
+### Next build
+- Blur behind the shade, recents and dialogs (Android's cross-window blur,
+  now turned on; off in battery saver; switch in aetherSettings).
+- Notifications as separate, fully round cards with 8 dp between them.
+- Volume panel: wider and taller pill slider.
+- AMOLED shade (optional, aetherSettings): pure black, opaque shade in dark mode.
+- Accent colour presets in aetherSettings: Blanco, Grafito, Azul Río, Verde
+  mar, Arena or from the wallpaper.
+- Recovery: aetherOS logo, fastbootd screen and busy animation.
+- Aether Kernel Manager, new Apps tab: kernel profile and 60/120 Hz per app
+  (app watcher, an accessibility service that only learns which app is in
+  front), game mode (Do not disturb, no pop-ups, up to 120 Hz, Gaming
+  profile), FPS meter.
+- Quick Settings tiles: kernel profile, game mode, FPS meter; charge limit
+  (aetherSettings).
+- Statistics: battery capacity from the fuel gauge, temperature history,
+  wake locks held now, CPU time at every frequency.
+- Updater: "Recent changes" opens aetheros/ota/NOVEDADES.md (Spanish).
+- Not tested on the phone yet.
+
 ### Build 20261231-2205
 - Hidden apps: the code is now `*code#` (then press call) instead of
   `*#*#code#*#*`. That call does not go out: aetherSettings cancels it before

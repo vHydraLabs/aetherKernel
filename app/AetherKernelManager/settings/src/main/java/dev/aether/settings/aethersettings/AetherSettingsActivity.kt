@@ -46,6 +46,7 @@ import java.io.File
 import dev.aether.settings.aethersettings.AetherFonts.Face
 import dev.aether.settings.battery.ChargeLimit
 import dev.aether.settings.net.PrivateDns
+import dev.aether.settings.look.Look
 
 /** "aetherSettings": an entry on the Settings home page (and in the app's System tab). */
 class AetherSettingsActivity : ComponentActivity() {
@@ -110,6 +111,7 @@ private fun AetherSettingsScreen(shell: RootShell) {
                 error?.let { Banner("No se pudo guardar: $it", Icons.Rounded.Info, c.red) }
             }
         }
+        LookSection(shell)
         ChargeLimitSection(shell)
         PrivateDnsSection(shell)
         HiddenAppsSection(shell)
@@ -149,6 +151,62 @@ private fun CheckRow(label: String, checked: Boolean, enabled: Boolean, onClick:
     ListRow(label, enabled = enabled, onClick = onClick, trailing = {
         Box(Modifier.size(22.dp)) { if (checked) Icon(Icons.Rounded.Check, null, tint = c.accent) }
     })
+}
+
+/** Apariencia: blur, AMOLED shade, accent colour (Look). */
+@Composable
+private fun LookSection(shell: RootShell) {
+    val c = Ios.colors
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<Look.State?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { state = withContext(Dispatchers.IO) { Look.read(shell) }; loaded = true }
+
+    fun change(block: () -> String?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            error = withContext(Dispatchers.IO) { block() }
+            state = withContext(Dispatchers.IO) { Look.read(shell) }
+            busy = false
+        }
+    }
+
+    val s = state
+    if (s == null) {
+        if (loaded) Banner("Cambiar la apariencia desde acá necesita acceso root (Magisk o KernelSU).", Icons.Rounded.Info, c.orange)
+        return
+    }
+    InsetGroup(
+        header = "Apariencia",
+        footer = "Desenfoque: detrás de la cortina, Recientes y los diálogos. Usa algo más de batería; con el ahorro de " +
+            "batería se apaga solo. Cortina AMOLED: en modo oscuro, la cortina es negra y opaca en vez de vidrio.",
+    ) {
+        if (s.blurSupported) item(inset = 20.dp) {
+            CheckRow("Desenfoque", checked = s.blur, enabled = !busy) { change { Look.setBlur(shell, !s.blur) } }
+        }
+        s.amoledShade?.let { on ->
+            item(inset = 20.dp) {
+                CheckRow("Cortina AMOLED (modo oscuro)", checked = on, enabled = !busy) { change { Look.setAmoledShade(shell, !on) } }
+            }
+        }
+    }
+    InsetGroup(
+        header = "Color de acento",
+        footer = "El color de los botones, interruptores y la cortina. Automático lo toma del fondo de pantalla." +
+            (if (s.accent == null) " Ahora: un color elegido en Fondo y estilo." else ""),
+    ) {
+        Look.Accent.entries.forEach { a ->
+            item(inset = 20.dp) {
+                CheckRow(a.label, checked = a == s.accent, enabled = !busy) {
+                    if (a != s.accent) change { Look.setAccent(shell, a) }
+                }
+            }
+        }
+    }
+    error?.let { Banner("No se pudo cambiar: $it", Icons.Rounded.Info, c.red) }
 }
 
 /** Límite de carga: the battery driver's batt_full_capacity, again at every boot. */

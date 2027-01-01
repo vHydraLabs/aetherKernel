@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Aether Kernel Manager</string>
+    <string name="watcher_label">Aether app watcher</string>
+    <string name="watcher_description">Tells Aether Kernel Manager which app is on screen, to apply that app\'s kernel profile and refresh rate and to show the FPS meter. It does not read what is on screen.</string>
+    <string name="tile_profile">Kernel profile</string>
+    <string name="tile_game">Game mode</string>
+    <string name="tile_fps">FPS meter</string>
 </resources>

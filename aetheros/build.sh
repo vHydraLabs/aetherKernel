@@ -243,7 +243,7 @@ python3 "$A/overlays/launcher_motion.py" --launcher-apk "$W/apks/Launcher3QuickS
   --rom-overlays "$W/rom-overlays" --out "$W/overlays" \
   --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR"
 n=$(ls "$W"/overlays/*.apk | wc -l)
-[ "$n" -eq 24 ] || die "expected 24 overlays, got $n"
+[ "$n" -eq 25 ] || die "expected 25 overlays, got $n"
 
 # Partition editing: open (strip the AVB footer), queue debugfs commands, close
 # (write, e2fsck, read back, hashtree footer with LineageOS' salt, transfer list,
@@ -323,11 +323,15 @@ lineage=$(sed -n 's/^ro.lineage.version=//p' "$W/build.prop")
 # About phone shows ro.lineage.version under "aetherOS version". The LineageOS base
 # is in docs and release notes, not on the phone. ro.lineage.build.version stays:
 # the Updater compares it. Settings' legal entry opens ro.lineagelegal.url.
+# Blur behind the shade, recents and dialogs (Android's cross-window blur, off in
+# LineageOS for r8q); "expensive" turns it off in battery saver. product's build.prop
+# loads last, so these win over any vendor value. aetherSettings can turn it off.
 python3 -I "$A/tools/set_props.py" "$W/build.prop" \
   "ro.lineage.version=$VERSION $CODENAME ($BUILD_ID)" \
   "ro.lineage.display.version=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE" \
   "ro.lineagelegal.url=https://github.com/$REPO/blob/ccr-91b90d30-rh3imx/docs/AETHEROS.md#legal-and-privacy" \
   "+ro.init.shutdown_animation=true" \
+  "+ro.surface_flinger.supports_background_blur=1" "+ro.sf.blurs_are_expensive=1" \
   "ro.build.date.utc=$BUILD_TS" "ro.build.date=$BUILD_DATE"
 echo "based on LineageOS $lineage"
 grep -E "^ro.lineage|^ro.init.shutdown|^ro.build.date" "$W/build.prop"
@@ -430,10 +434,11 @@ else
   echo "dtbo: aetherKernel's is identical to LineageOS', kept"
 fi
 
-step "Recovery: LineageOS' own, that also accepts the aetherOS release key"
+step "Recovery: LineageOS' own, with the aetherOS look, that also accepts the aetherOS release key"
 # LineageOS' recovery only installs zips signed with LineageOS' keys without asking,
-# so an update the Updater hands it fails. The only change: its ramdisk's
-# /system/etc/security/otacerts.zip gets the aetherOS certificate as well.
+# so an update the Updater hands it fails. Its ramdisk's
+# /system/etc/security/otacerts.zip gets the aetherOS certificate as well, and its
+# logo and busy animation are aetherOS' (images only: its menu and texts are its own).
 R=$W/recovery
 mkdir -p "$R"
 avbtool info_image --image "$W/z/recovery.img" > "$R/avb.txt"
@@ -446,6 +451,14 @@ lz4 -dc "$R/u/ramdisk" > "$R/ramdisk.cpio"
 cpio -i --quiet --to-stdout system/etc/security/otacerts.zip < "$R/ramdisk.cpio" > "$R/otacerts-lineage.zip"
 python3 -I "$A/tools/otacerts.py" "$R/otacerts-lineage.zip" "$KEYS/releasekey.x509.pem" "$R/otacerts.zip"
 python3 -I "$A/tools/cpio_replace.py" "$R/ramdisk.cpio" system/etc/security/otacerts.zip "$R/otacerts.zip" "$R/ramdisk-aether.cpio"
+# aetherOS look: the recovery's logo, fastbootd and busy animation (aetheros/recovery).
+rm -rf "$R/res" "$R/art" && mkdir -p "$R/res" && (cd "$R/res" && cpio -i --quiet -d "res/images/*" < "$R/ramdisk.cpio")
+python3 "$A/recovery/recovery_art.py" "$FONT" "$R/res/res/images" "$R/art" > "$R/art.list"
+[ "$(wc -l < "$R/art.list")" -ge 13 ] || die "recovery art: too few images"
+while read -r f; do
+  python3 -I "$A/tools/cpio_replace.py" "$R/ramdisk-aether.cpio" "res/images/$f" "$R/art/$f" "$R/ramdisk-next.cpio"
+  mv -f "$R/ramdisk-next.cpio" "$R/ramdisk-aether.cpio"
+done < "$R/art.list"
 lz4 -l -12 --favor-decSpeed -q -f "$R/ramdisk-aether.cpio" "$R/u/ramdisk"
 (cd "$R" && python3 -E -s "$W/mkbootimg/mkbootimg.py" "${rargs[@]}" --output "$R/recovery.img")
 avbtool add_hash_footer --image "$R/recovery.img" --partition_size "$rsize" --partition_name recovery \
@@ -459,6 +472,8 @@ cmp -s <(lz4 -dc "$R/v/ramdisk") "$R/ramdisk-aether.cpio" || die "recovery.img: 
 [ "$(stat -c %s "$R/recovery.img")" = "$rsize" ] || die "recovery.img is not $rsize bytes"
 cpio -i --quiet --to-stdout system/etc/security/otacerts.zip < <(lz4 -dc "$R/v/ramdisk") | cmp -s - "$R/otacerts.zip" \
   || die "recovery.img: otacerts.zip does not read back"
+cpio -i --quiet --to-stdout res/images/logo_image.png < <(lz4 -dc "$R/v/ramdisk") | cmp -s - "$R/art/logo_image.png" \
+  || die "recovery.img: logo_image.png does not read back"
 # Same certificates as /system's: the zip this build makes verifies in both.
 cmp -s <(unzip -p "$R/otacerts.zip" aetheros/releasekey.x509.pem) "$KEYS/releasekey.x509.pem" \
   || die "recovery otacerts: no aetherOS certificate"

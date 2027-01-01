@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speed
@@ -20,6 +21,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.aether.kernelmanager.ui.ios.AetherShell
 import dev.aether.kernelmanager.ui.ios.TabItem
+import dev.aether.kernelmanager.ui.screens.AppsScreen
 import dev.aether.kernelmanager.ui.screens.CpuScreen
 import dev.aether.kernelmanager.ui.screens.DashboardScreen
 import dev.aether.kernelmanager.ui.screens.GpuScreen
@@ -33,6 +35,7 @@ private val TABS = listOf(
     TabItem("CPU", Icons.Rounded.Speed),
     TabItem("GPU", Icons.Rounded.ViewInAr),
     TabItem("Profiles", Icons.Rounded.Tune),
+    TabItem("Apps", Icons.Rounded.Apps),
     TabItem("System", Icons.Rounded.Memory),
 )
 
@@ -66,6 +69,7 @@ private fun AetherApp(vm: MainViewModel) {
             1 -> CpuScreen(state, scroll, vm::setCpuGovernor, vm::setCpuLimits)
             2 -> GpuScreen(state, scroll, vm::setGpuGovernor, vm::setGpuLimits, vm::setGpuOverclock)
             3 -> ProfilesScreen(state, scroll, vm::applyProfile, vm::saveCustom, vm::restoreDefaults, vm::setBootProfile)
+            4 -> AppsScreen(state, scroll)
             else -> SystemScreen(state, scroll, vm::setIoScheduler, vm::setSwappiness, vm::loadKernelConfig, vm::setGlassTint)
         }
     }
