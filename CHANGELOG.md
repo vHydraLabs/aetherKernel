@@ -23,6 +23,10 @@
 - LineageOS' teal in Updater, the setup wizard and Calendar replaced by the
   accent colour.
 - Lock screen: flashlight and camera shortcuts, changeable in Wallpaper & style.
+- Frosted glass: Quick Settings tiles and notification cards in white glass
+  over a stronger shade blur (48 dp).
+- Settings and the system settings apps: neutral light grey pages with white
+  cards by day, black pages with dark grey cards at night.
 - The whole platform (framework, SystemUI, Settings and the other platform
   apps, 71 APKs) is signed with aetherOS' own platform key instead of
   LineageOS', so SystemUI and Settings can be changed beyond overlays.

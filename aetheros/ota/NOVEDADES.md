@@ -15,6 +15,8 @@ versión antes de instalarla.
 - Recovery con el logo y la animación de aetherOS.
 - El verde azulado de LineageOS en Actualizaciones, el asistente inicial y Calendario ahora es el color de acento.
 - Pantalla de bloqueo: accesos a la linterna y la cámara, que se pueden cambiar en Fondo y estilo.
+- Vidrio esmerilado: los botones de la cortina y las notificaciones son de vidrio blanco translúcido, con un desenfoque más fuerte detrás.
+- Ajustes: fondo gris claro neutro con tarjetas blancas de día; fondo negro con tarjetas gris oscuro de noche.
 
 **Sistema**
 - aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.

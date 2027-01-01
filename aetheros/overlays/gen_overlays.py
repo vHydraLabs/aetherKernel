@@ -248,7 +248,9 @@ VOLUME_DIMENS = {
     "volume_dialog_ringer_selected_button_background_radius": "24dp",
 }
 
-SYSUI_DIMENS = {**QS_TILE_DIMENS, **NOTIF_DIMENS, **VOLUME_DIMENS}
+# Shade blur: LineageOS 34 dp, frosted 48 dp.
+BLUR_DIMENS = {"max_shade_window_blur_radius": "48dp"}
+SYSUI_DIMENS = {**QS_TILE_DIMENS, **NOTIF_DIMENS, **VOLUME_DIMENS, **BLUR_DIMENS}
 
 # AMOLED shade: optional (aetherSettings turns it on with `cmd overlay enable`), so a
 # separate, non-static overlay on android. At night the shade's panels are pure black
@@ -259,6 +261,27 @@ AMOLED_SHADE = "AmoledShade"
 # point at Android's dynamic system_* colours) in pure black at night; cards
 # (settingslib_materialColorSurfaceBright) stay dark grey. Day colours unchanged.
 AMOLED_APPS = ("Settings.apk", "LineageParts.apk", "AdvancedDisplay.apk")
+# By day the same page colours are a neutral light grey and the cards
+# (settingslib_materialColorSurfaceBright) white, instead of Material's tinted
+# tones; at night the cards are a neutral dark grey.
+PAGE_DAY = "#fff3f3f4"
+CARD_DAY, CARD_NIGHT = "#ffffffff", "#ff1f1f21"
+
+# Frosted glass in SystemUI: Quick Settings tiles (inactive: surfaceEffect1, the
+# icon circle of two-target tiles: surfaceEffect2), notification cards
+# (surfaceEffect1; lineage-24.0 builds with notification_row_transparency on),
+# the area behind the notification stack (surfaceEffect0) and the notification
+# row's buttons (surfaceEffect3). SystemUI reads them from framework's
+# customColorSurfaceEffect0..3 (AndroidColorScheme, ShadeColors), aliases of the
+# dynamic system_surface_effect_* colours; the aliases are overlaid, so Monet's
+# overlay (which sets system_*) does not undo it. White glass, more transparent
+# at night. Over an opaque panel (blur off, battery saver) they still read.
+SURFACE_EFFECT = {   # name: (day, night)
+    "customColorSurfaceEffect0": ("#26ffffff", "#14ffffff"),
+    "customColorSurfaceEffect1": ("#b8ffffff", "#38ffffff"),
+    "customColorSurfaceEffect2": ("#e0ffffff", "#52ffffff"),
+    "customColorSurfaceEffect3": ("#99ffffff", "#2effffff"),
+}
 AMOLED_COLORS = ("Background", "Surface", "SurfaceDim", "SurfaceContainer",
                  "SurfaceContainerLow", "SurfaceContainerLowest")
 
@@ -593,13 +616,30 @@ def main():
                 vals.update(layer.res.get(res, {}))
             if set(vals) != {"", "night"} or vals[""] not in fw_ids:
                 sys.exit(f"{apk}: {res} is {vals}: expected a framework colour by day and one at night")
-            day += f'    <color name="settingslib_materialColor{col}">{fw_ids[vals[""]]}</color>\n'
+            day += f'    <color name="settingslib_materialColor{col}">{PAGE_DAY}</color>\n'
             night += f'    <color name="settingslib_materialColor{col}">#ff000000</color>\n'
+        if set(rom.configs(apk, "color/settingslib_materialColorSurfaceBright")) != {"", "night"}:
+            sys.exit(f"{apk}: settingslib_materialColorSurfaceBright: expected a day and a night value")
+        day += f'    <color name="settingslib_materialColorSurfaceBright">{CARD_DAY}</color>\n'
+        night += f'    <color name="settingslib_materialColorSurfaceBright">{CARD_NIGHT}</color>\n'
         files.setdefault(apk, {})["values/aetheros_amoled.xml"] = (
             f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{day}</resources>\n')
         files[apk]["values-night/aetheros_amoled.xml"] = (
             f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{night}</resources>\n')
-        report.append(f"{rom.apks[apk].package:30s} color/settingslib_materialColor* night: #000000 (AMOLED)")
+        report.append(f"{rom.apks[apk].package:30s} color/settingslib_materialColor* grey/white; night black (AMOLED)")
+
+    # Frosted glass surfaces of SystemUI (framework aliases).
+    day, night = "", ""
+    for name, (d, n) in SURFACE_EFFECT.items():
+        if set(rom.configs("framework-res.apk", "color/" + name)) != {"", "night"}:
+            sys.exit(f"framework-res.apk: color/{name}: expected a day and a night value")
+        day += f'    <color name="{name}">{d}</color>\n'
+        night += f'    <color name="{name}">{n}</color>\n'
+    files.setdefault("framework-res.apk", {})["values/aetheros_surface_effect.xml"] = (
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{day}</resources>\n')
+    files["framework-res.apk"]["values-night/aetheros_surface_effect.xml"] = (
+        f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{night}</resources>\n')
+    report.append("android                        color/customColorSurfaceEffect0..3        frosted glass")
 
     # LineageOS' teal -> the accent colour.
     for apk, cols in ACCENT_COLORS.items():
@@ -676,8 +716,16 @@ def main():
         if apk in AMOLED_APPS:
             for col in AMOLED_COLORS:
                 r = got.res.get("color/settingslib_materialColor" + col, {})
-                if r.get("night") != "#ff000000" or "" not in r:
+                if r != {"": PAGE_DAY, "night": "#ff000000"}:
                     sys.exit(f"{out_apk}: settingslib_materialColor{col} reads back as {r}")
+            r = got.res.get("color/settingslib_materialColorSurfaceBright", {})
+            if r != {"": CARD_DAY, "night": CARD_NIGHT}:
+                sys.exit(f"{out_apk}: settingslib_materialColorSurfaceBright reads back as {r}")
+        if apk == "framework-res.apk":
+            for name, (d, n) in SURFACE_EFFECT.items():
+                r = got.res.get("color/" + name, {})
+                if r != {"": d, "night": n}:
+                    sys.exit(f"{out_apk}: color/{name} reads back as {r}")
         if got.target != target:
             sys.exit(f"{out_apk}: targets {got.target}")
         if apk == "LineageSetupWizard.apk":
