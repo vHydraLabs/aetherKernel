@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -259,7 +261,8 @@ private fun LockStyleScreen(shell: RootShell, onDone: () -> Unit) {
                     Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Fuente del reloj", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        Text("✕", color = Color(0xFFB0B0B5), fontSize = 16.sp, modifier = Modifier.clickable { sheet = false })
+                        Icon(Icons.Rounded.Close, "Cerrar", tint = Color(0xFFB0B0B5),
+                            modifier = Modifier.size(22.dp).clickable { sheet = false })
                     }
                     if (!canFont) {
                         Text(if (fonts == null) "Leyendo…" else "Cambiar la fuente necesita root (Magisk) y aetherOS.",
@@ -278,7 +281,8 @@ private fun LockStyleScreen(shell: RootShell, onDone: () -> Unit) {
                             ) {
                                 Text("12", fontFamily = clockFamily(f), fontWeight = FontWeight.Bold, fontSize = 30.sp,
                                     color = if (canFont) Color.White else Color(0xFF8E8E93))
-                                Text(f.label, color = Color(0xFFB0B0B5), fontSize = 11.sp, maxLines = 1)
+                                Text(f.label, color = Color(0xFFB0B0B5), fontSize = 11.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
                             }
                         }
                     }
@@ -312,9 +316,11 @@ private fun GlassPill(text: String, bold: Boolean = false, enabled: Boolean = tr
 @Composable
 private fun WallCard(wall: Wall, face: Face, full: Boolean = false, onClockClick: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, wall) {
+    val shot by produceState<Preview?>(null, wall) {
         value = withContext(Dispatchers.IO) { runCatching { preview(context, wall) }.getOrNull() }
     }
+    // Like the lock screen itself: a dark clock over a light wallpaper.
+    val ink = if (shot?.light == true) Color(0xFF1C1C1E) else Color.White
     val now by produceState(Date()) {
         while (true) { value = Date(); delay(15_000) }
     }
@@ -332,18 +338,18 @@ private fun WallCard(wall: Wall, face: Face, full: Boolean = false, onClockClick
         else Modifier.aspectRatio(1080f / 2400f).clip(RoundedCornerShape(30.dp)).background(Panel)
             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(30.dp)),
     ) {
-        image?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        shot?.let { Image(it.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         val density = LocalDensity.current
         // The phone's clock, 230 dp on a 411 dp wide screen, scaled to the card.
         val clockSize = with(density) { (maxWidth * 0.56f).toSp() }
         val dateSize = with(density) { (maxWidth * 0.045f).toSp() }
         Column(Modifier.fillMaxWidth().padding(top = maxHeight * 0.09f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(date, color = Color.White, fontSize = dateSize, fontWeight = FontWeight.Medium)
+            Text(date, color = ink, fontSize = dateSize, fontWeight = FontWeight.Medium)
             val style = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = clockSize,
-                lineHeight = 0.98.em, color = Color.White, textAlign = TextAlign.Center)
+                lineHeight = 0.98.em, color = ink, textAlign = TextAlign.Center)
             Column(
                 (if (onClockClick != null) Modifier.padding(top = 6.dp).clip(RoundedCornerShape(24.dp))
-                    .border(1.5.dp, Color(0x99FFFFFF), RoundedCornerShape(24.dp)).clickable(onClick = onClockClick)
+                    .border(1.5.dp, ink.copy(alpha = 0.6f), RoundedCornerShape(24.dp)).clickable(onClick = onClockClick)
                     .padding(horizontal = 18.dp) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -369,17 +375,31 @@ private fun GalleryCard(onClick: () -> Unit) {
     }
 }
 
-/** A small copy for the card. */
-private fun preview(context: android.content.Context, wall: Wall): ImageBitmap {
+private class Preview(val image: ImageBitmap, val light: Boolean)
+
+/** A small copy for the card, and whether the clock's part of it (the top) is light. */
+private fun preview(context: android.content.Context, wall: Wall): Preview {
     val source = when (wall) {
         is Wall.Asset -> ImageDecoder.createSource(context.assets, "wallpapers/${wall.file}")
         is Wall.Photo -> ImageDecoder.createSource(context.contentResolver, wall.uri)
     }
-    return ImageDecoder.decodeBitmap(source) { d, info, _ ->
+    val bitmap = ImageDecoder.decodeBitmap(source) { d, info, _ ->
         val scale = maxOf(1, minOf(info.size.width / 540, info.size.height / 1200))
         d.setTargetSampleSize(scale)
         d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-    }.asImageBitmap()
+    }
+    return Preview(bitmap.asImageBitmap(), topIsLight(bitmap))
+}
+
+/** Mean luminance of the top 45 % (date and clock) above 0.7, the threshold of Android's WallpaperColors for dark text. */
+internal fun topIsLight(b: Bitmap): Boolean {
+    val small = Bitmap.createScaledBitmap(b, 9, 20, true)
+    var sum = 0.0; var n = 0
+    for (y in 0 until 9) for (x in 0 until 9) {
+        val c = small.getPixel(x, y)
+        sum += (0.2126 * (c shr 16 and 255) + 0.7152 * (c shr 8 and 255) + 0.0722 * (c and 255)) / 255; n++
+    }
+    return sum / n > 0.7
 }
 
 /** Sets the wallpaper: aetherOS' as they are (made for the screen), a photo cropped to the screen. */
