@@ -147,6 +147,7 @@ tree's `rro_overlays` use. None of the target packages below declares
 | Private DNS (aetherSettings) | Android's own Private DNS (DNS over TLS): `Settings.Global` `private_dns_mode` and `private_dns_specifier`, applied at once by ConnectivityService | *DNS privado*: Automático (Android's default, `opportunistic`), Desactivado, AdGuard (`dns.adguard-dns.com`) or Quad9 (`dns.quad9.net`), set as root with `settings put global`; a host chosen in Android's own setting is shown as such |
 | Font choice (aetherSettings) | Android reads the font files once, at boot; no resource names the clock's font, so no overlay can change it | *aetherSettings*, its own system app (`dev.aether.settings`, `/product/app/AetherSettings`, no launcher icon; on the Settings home page, an entry the app injects with `com.android.settings.category.ia.homepage`): clock font (Inter, Outfit, Space Grotesk, Fraunces, Newsreader or Doto, a dot matrix) and system font (Inter, Fraunces, Newsreader or Manrope). A new clock font applies at once: it is written to `Settings.Secure` `aetheros_clock_font` and SystemUI is restarted (aetherOS' SystemUI module reads it, see [SystemUI code changes](#systemui-code-changes)). A choice is also a root boot script, `/data/adb/post-fs-data.d/aetheros-fonts.sh` (Magisk or KernelSU run it before zygote), that bind-mounts the chosen files from `/product/fonts` over `InterVariable(-Italic).ttf` and/or `AetherClock.ttf`; it applies at the next reboot. Inter for both deletes the script; deleting it from TWRP undoes it too. The system font changes every text that uses the system font, apps included; a font with other widths can truncate some labels |
 | Lock screen clock and editor | SystemUI's large clock (150/170/200 dp by screen height, shown without notifications; small clock 86 dp), `long_press_keyguard_customize_lockscreen_enabled` false, `config_wallpaperPickerPackage` `com.android.wallpaper` | SystemUI overlay (`gen_overlays.py`, `values{,-h700dp,-h800dp}/aetheros_clock.xml`): large clock 170/200/230 dp, small 100 dp; long press on, picker package `dev.aether.settings`. With the SystemUI module the clock is bold and the long press opens aetherSettings' editor (`LockStyleActivity`, `ACTION_SET_WALLPAPER`) at once: the lock screens as cards (aetherOS' seven wallpapers, 1080x2400, `aetheros/wallpaper/gen_picker_wallpapers.py`, plus a gallery photo via the system photo picker), *Personalizar* opens it full screen with *Cancelar*/*Listo*, the clock framed, a panel with the clock fonts (needs root) and where the wallpaper goes (lock screen, home screen or both; `WallpaperManager`, no root). *Más opciones* opens LineageOS' Wallpaper & style |
+| Lawnchair launch animation | Lawnchair asks Android for the remote launch animation (the app grows out of its icon, the home screen blurs and zooms back, `QuickstepTransitionManager`); Android refuses it to an ordinary app, so it falls back to a clip reveal from the icon | Magisk module `aetheros-lawnchair` (`aetheros/lawnchair/build_module.py`): the same APK in `/product/priv-app/Lawnchair` (`/product/app/Lawnchair` hidden), `privapp-permissions-aetheros-lawnchair.xml` granting only `CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS` and denying the other 12 privileged permissions it asks for (computed from the APK and framework-res; `ro.control_privapp_permissions=enforce` stops the boot on a missing entry), `hidden-api-whitelisted-app` for `app.lawnchair` (`/product/etc/sysconfig`), and a motion overlay: launch curve as a critically damped spring (as Trebuchet's), closing springs 0.965/0.95 → 0.8 damping, home blur behind an opening app 23 → 48 px. `check_linkage.py` checks every framework method and field that Lawnchair's launch code names (1,691) against the ROM's `framework.jar`; the build stops if one is missing. Recents and the swipe-home animation stay with LineageOS' launcher: Lawnchair 15 implements Android 15's `IOverviewProxy`, Android 17's SystemUI calls `ILauncherProxy`, so Lawnchair as the recents app would break gestures. The module turns itself off after three failed boots (a Lawnchair update asking for a new privileged permission would stop the boot) or three Lawnchair crashes (`dumpsys dropbox data_app_crash`; within 3 minutes of boot it also restarts the phone). Log: `/data/adb/aetheros/lawnchair-guard.log` |
 | Lawnchair | not in LineageOS | Preinstalled in `/product/app/Lawnchair`: the official Lawnchair 15 Beta 3 APK (`app.lawnchair`), downloaded by `build.sh` from Lawnchair's GitHub release and checked against a pinned SHA-256 and Lawnchair's signing certificate, unmodified. The default home app on a new install or after Format Data: `/product/etc/preferred-apps/aetheros-home.xml` makes it the preferred HOME activity, which PackageManager passes to RoleManager at system ready (`PreferredActivityHelper.updateDefaultHomeNotLocked`); without it there is no default, as both launchers have the same HOME priority. A phone that already has a home app keeps it (Settings > Apps > Default apps > Home). Lawnchair's own updates install over it (same signature). Recents and gesture animations stay with LineageOS' launcher (they need the platform key) |
 | Accent colour | Monet takes it from the wallpaper by default; SystemUI's `ThemeOverlayController` also reads `Settings.Secure` `theme_customization_overlay_packages` (the JSON the wallpaper picker writes) | *Color de acento* in aetherSettings writes that JSON as root: `color_source` `preset` with a seed (`system_palette`, `accent_color`) and `theme_style`: Blanco (`ffffff`, MONOCHROMATIC), Grafito (`5f6b73`, NEUTRAL), Azul Río (`1e6fd9`), Verde mar (`1f8a78`), Arena (`c9a36a`, all TONAL_SPOT); Automático is `color_source` `home_wallpaper`. Default unchanged (from the wallpaper) |
 | Blur | Android's cross-window blur (shade, recents, dialogs) needs `ro.surface_flinger.supports_background_blur=1`, not set for r8q | `/product/etc/build.prop` adds it and `ro.sf.blurs_are_expensive=1` (WindowManager then turns blur off in battery saver). product's build.prop loads last, so it wins over a vendor value. *Desenfoque* in aetherSettings is `Settings.Global` `disable_window_blurs` (the Developer options switch). The glass shade's panel alphas (see [Glass](#glass)) were chosen for a blurred background |
@@ -268,12 +269,37 @@ With the platform key, SystemUI itself can be changed. `aetheros/systemui`:
   on the lock screen opens the wallpaper and style editor straight away
   (`KeyguardTouchHandlingInteractor.onLongPress` sets `_shouldOpenSettings`, which
   `KeyguardSettingsViewBinder` answers with `navigateToLockScreenSettings`, in
-  place of `_isMenuVisible`, the small "Customize" pill).
+  place of `_isMenuVisible`, the small "Customize" pill). The media player's
+  background artwork blurred 28 dp, frosted glass (`Glass.artwork`, called where
+  `MediaControlPanel` binds the artwork; `RenderEffect`, so text and buttons stay
+  sharp). The Now Bar added to the lock screen (`KeyguardRootView`'s constructor
+  calls `NowBar.attach`).
+- `java/`: classes written in Java (`JAVA` in `patches.py`), compiled by the build
+  against the SDK's `android.jar` (javac, d8 `--min-api 34`, baksmali) and added
+  like the smali ones. `NowBar`: a frosted glass pill on the lock screen, as
+  One UI 7's Now Bar, for what is going on now: media playing (cover, title,
+  artist, a play/pause button; from `MediaSessionManager`, which SystemUI may
+  read), then charging (level as a fill across the pill), then paused media;
+  hidden with nothing to show, with the screen off (always-on display) and in
+  landscape. It sits 40 dp above the lock screen's indication text (r8q's overlay
+  puts that 180 dp from the bottom, above the fingerprint sensor under the
+  screen). Glass: Android's own window blur behind the pill
+  (`ViewRootImpl.createBackgroundBlurDrawable`, 24 dp, by reflection; its alpha
+  follows the lock screen's fade) under 22 % white with a white hairline; without
+  it, the plain translucent pill. It is a full-size, non-clickable frame with its
+  own view id (ConstraintSet needs one); only the play/pause button takes
+  touches. Every error is logged (`aetherOS`) and hides the pill. Not in it:
+  timers, calls and navigation (they need the notification listener).
 - `smali/`: classes that are added (`ADD` in `patches.py`; the build stops if the
   class already exists). `com/android/systemui/aetheros/ClockFont`: reads
   `Settings.Secure` `aetheros_clock_font`; a file name of `[A-Za-z0-9_-]{1,64}.ttf`
   that exists in `/product/fonts` is loaded with `Typeface.Builder(File)`; anything
   else, or any error, gives `Typeface.create(family, style)` as before.
+- The shade header clock (with the shade pulled down) is 3.2 times the 14 sp
+  status bar clock instead of 2.57 (`qqs_expand_clock_scale`, SystemUI overlay).
+  The Wi-Fi, Bluetooth and mobile data tiles are already the wide ones in
+  Android 17's Quick Settings (`quick_settings_large_tiles_default_split`), so
+  they are unchanged.
 - `build_systemui.py`: baksmali, patch, smali (Google's smali 3.0.10, with its
   dependencies pinned by SHA-256 in `smali.deps`), read back, same class count;
   only `classes*.dex` change, every other APK entry is copied byte for byte

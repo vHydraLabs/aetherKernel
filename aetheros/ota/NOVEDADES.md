@@ -22,6 +22,10 @@ versión antes de instalarla.
 - Reloj grande y en negrita en la pantalla de bloqueo.
 - Manteniendo apretada la pantalla de bloqueo se abre el editor nuevo: deslizá entre los fondos de aetherOS (o elegí una foto), tocá Personalizar, elegí la fuente del reloj y si el fondo va en la pantalla de bloqueo, en la de inicio o en las dos. La fuente del reloj cambia al instante, sin reiniciar (necesita root).
 - Dos fuentes nuevas para el reloj: Outfit y Space Grotesk.
+- Now Bar en la pantalla de bloqueo: una píldora de vidrio abajo con la música que suena (carátula, título y un botón de reproducir/pausa) o la carga de la batería mientras se carga.
+- Reproductor de música de la cortina en vidrio: la carátula se ve desenfocada detrás.
+- Reloj más grande arriba de la cortina desplegada.
+- Lawnchair abre las apps con su propia animación: la app crece desde su ícono mientras el inicio se desenfoca detrás. Viene como módulo de Magisk y se apaga solo si Lawnchair se cuelga varias veces. Recientes y los gestos siguen como están.
 
 **Sistema**
 - aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.

@@ -42,6 +42,14 @@
   shutdown animation with the same dots.
 - SystemUI code changes, as a Magisk module that turns itself off after
   repeated crashes: ColorOS-style thick pill brightness slider in Quick Settings.
+- Lawnchair: its own app launch animation (the app grows out of its icon while
+  the home screen blurs behind it), spring curves; a Magisk module with one
+  privileged permission, that turns itself off on a crash loop. Recents and
+  gestures stay with LineageOS' launcher.
+- Now Bar on the lock screen: a frosted glass pill with the music playing
+  (cover, title, play/pause) or the charge level.
+- Media player in frosted glass (blurred cover behind it).
+- Bigger clock in the shade header (3.2x).
 - Not tested on the phone yet.
 
 ### Build 20261231-2205

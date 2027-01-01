@@ -6,7 +6,7 @@ Only classes*.dex change: every other entry of the APK (resources, manifest,
 native libraries) is copied byte for byte, so the overlays apply as before.
 
 usage: build_systemui.py --apk SystemUI.apk --smali-tools DIR --key platform.pk8
-                         --cert platform.x509.pem --build-tools DIR --out OUT.apk
+                         --cert platform.x509.pem --build-tools DIR --android-jar JAR --out OUT.apk
 """
 import argparse
 import glob
@@ -19,7 +19,7 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from patches import ADD, PATCHES  # noqa: E402
+from patches import ADD, JAVA, PATCHES  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -39,7 +39,7 @@ def run(*cmd):
 
 def main():
     ap = argparse.ArgumentParser()
-    for a in ("apk", "smali-tools", "key", "cert", "build-tools", "out"):
+    for a in ("apk", "smali-tools", "key", "cert", "build-tools", "android-jar", "out"):
         ap.add_argument("--" + a, required=True)
     o = ap.parse_args()
     cp = os.path.join(o.smali_tools, "*")
@@ -82,6 +82,39 @@ def main():
         shutil.copyfile(os.path.join(HERE, "smali", rel), os.path.join(src[d], rel))
         done.setdefault(d, []).append("new class " + rel)
         print(f"build_systemui: {rel}: added to {d}")
+    # Java classes: javac against the SDK, d8, baksmali; every class they make
+    # (inner and anonymous ones too) is added to the dex file given.
+    new_classes = [(rel, d) for rel, d in ADD]
+    if JAVA:
+        jsrc = [os.path.join(HERE, "java", rel) for rel, _ in JAVA]
+        cls = os.path.join(work, "java-classes")
+        jdex = os.path.join(work, "java-dex")
+        os.makedirs(cls)
+        os.makedirs(jdex)
+        run("javac", "-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8",
+            "-bootclasspath", o.android_jar, "-d", cls, *jsrc)
+        classes = glob.glob(os.path.join(cls, "**", "*.class"), recursive=True)
+        run(os.path.join(o.build_tools, "d8"), "--release", "--min-api", "34", "--lib", o.android_jar,
+            "--output", jdex, *classes)
+        jsmali = os.path.join(work, "java-smali")
+        run(*java, "com.android.tools.smali.baksmali.Main", "d", "-o", jsmali, os.path.join(jdex, "classes.dex"))
+        made = sorted(os.path.relpath(p, jsmali) for p in
+                      glob.glob(os.path.join(jsmali, "**", "*.smali"), recursive=True))
+        if len(made) != len(classes):
+            sys.exit(f"build_systemui: javac made {len(classes)} classes, d8 {len(made)}")
+        for rel, d in JAVA:
+            top = rel[:-len(".java")]
+            mine = [m for m in made if m == top + ".smali" or m.startswith(top + "$")]
+            if not mine:
+                sys.exit(f"build_systemui: {rel} made no classes")
+            for m in mine:
+                if any(os.path.exists(os.path.join(src[x], m)) for x in dexes):
+                    sys.exit(f"build_systemui: {m} already exists in SystemUI")
+                os.makedirs(os.path.dirname(os.path.join(src[d], m)), exist_ok=True)
+                shutil.copyfile(os.path.join(jsmali, m), os.path.join(src[d], m))
+                new_classes.append((m, d))
+            done.setdefault(d, []).append("new classes from " + rel)
+            print(f"build_systemui: {rel}: {len(mine)} classes added to {d}")
     new_dex = {}
     for d in dexes:
         if d not in done:
@@ -101,7 +134,7 @@ def main():
                 added = [ln for ln in code_lines(new) if ln not in code_lines(old)]
                 if not added or any(ln not in have for ln in added):
                     sys.exit(f"build_systemui: {rel} does not read back with its change ({why})")
-        for rel, dd in ADD:
+        for rel, dd in new_classes:
             if dd == d and not os.path.exists(os.path.join(back, rel)):
                 sys.exit(f"build_systemui: {rel} missing from the new {d}")
         n_orig = len(glob.glob(os.path.join(src[d], "**", "*.smali"), recursive=True))

@@ -388,7 +388,7 @@ while read -r g a v sum; do
   echo "$sum  $f" | sha256sum -c --quiet || die "$a-$v.jar differs from the pinned one"
 done < "$A/systemui/smali.deps"
 python3 -I "$A/systemui/build_systemui.py" --apk "$W/apks/SystemUI.apk" --smali-tools "$W/dl/smali" \
-  --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" --build-tools "$BT" \
+  --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
   --out "$W/SystemUI-aetheros.apk" || die "aetherOS SystemUI build failed"
 rm -rf "$W/sysui-module" && mkdir -p "$W/sysui-module/system/system_ext/priv-app/SystemUI"
 cp "$W/SystemUI-aetheros.apk" "$W/sysui-module/system/system_ext/priv-app/SystemUI/SystemUI.apk"

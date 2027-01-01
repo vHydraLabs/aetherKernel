@@ -3,7 +3,7 @@
 Each patch: (smali file, exact old text, new text, why). The old text must occur
 exactly once in the file, or the build stops: a new LineageOS SystemUI needs the
 patches looked at again. ADD: new classes (smali files of aetheros/systemui/smali),
-with the dex file they go into.
+with the dex file they go into; JAVA: the same, written in Java.
 
 Brightness slider (Quick Settings), ColorOS-like: a thick pill that fills up,
 without the thin handle. Source: packages/SystemUI/src/com/android/systemui/
@@ -14,6 +14,7 @@ InternalDimensions).
 D = "com/android/systemui/brightness/ui/compose/"
 C = "com/android/systemui/shared/clocks/"
 K = "com/android/systemui/keyguard/domain/interactor/"
+M = "com/android/systemui/media/controls/ui/controller/"
 
 PATCHES = [
     (D + "BrightnessSliderDimensions.smali",
@@ -50,6 +51,25 @@ PATCHES = [
      "invoke-static {p0, v0}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;",
      "invoke-static {p0, v0}, Lcom/android/systemui/aetheros/ClockFont;->typeface(Ljava/lang/String;I)Landroid/graphics/Typeface;",
      "clock font from aetherSettings"),
+    # Media player, frosted glass: its background artwork blurred (Glass.artwork), right
+    # where MediaControlPanel binds it (bindArtworkAndColors' lambda, on the main thread).
+    (M + "MediaControlPanel$$ExternalSyntheticLambda23.smali",
+     "    invoke-virtual {v2, v5, v5, v5, v5}, Landroid/widget/ImageView;->setPadding(IIII)V\n",
+     "    invoke-virtual {v2, v5, v5, v5, v5}, Landroid/widget/ImageView;->setPadding(IIII)V\n\n"
+     "    invoke-static {v2}, Lcom/android/systemui/aetheros/Glass;->artwork(Landroid/view/View;)V"
+     "    # aetherOS: frosted artwork\n",
+     "glass media player"),
+    # Now Bar (NowBar.java): the lock screen (KeyguardRootView, inflated with the
+    # notification shade window, and made for the picker's lock screen previews) adds
+    # it as its first child, right after ConstraintLayout's constructor.
+    ("com/android/systemui/keyguard/ui/view/KeyguardRootView.smali",
+     "    invoke-direct {p0, p1, p2}, Landroidx/constraintlayout/widget/ConstraintLayout;-><init>"
+     "(Landroid/content/Context;Landroid/util/AttributeSet;)V\n",
+     "    invoke-direct {p0, p1, p2}, Landroidx/constraintlayout/widget/ConstraintLayout;-><init>"
+     "(Landroid/content/Context;Landroid/util/AttributeSet;)V\n\n"
+     "    invoke-static {p0}, Lcom/android/systemui/aetheros/NowBar;->attach(Landroid/view/ViewGroup;)V"
+     "    # aetherOS: Now Bar\n",
+     "Now Bar on the lock screen"),
     # Long press on the lock screen (KeyguardTouchHandlingInteractor.onLongPress, with
     # showMenu() inlined): open the wallpaper picker at once, as HyperOS does, instead
     # of showing AOSP's "Customize lock screen" button first. The flag set instead,
@@ -66,7 +86,14 @@ PATCHES = [
      "long press to the picker"),
 ]
 
+# New classes written in Java (aetheros/systemui/java): compiled against the
+# public SDK (android.jar) with javac and d8, then added like the smali ones.
+JAVA = [
+    ("com/android/systemui/aetheros/NowBar.java", "classes3.dex"),
+]
+
 ADD = [
     # (smali file under aetheros/systemui/smali, dex file it goes into)
     ("com/android/systemui/aetheros/ClockFont.smali", "classes3.dex"),
+    ("com/android/systemui/aetheros/Glass.smali", "classes3.dex"),
 ]

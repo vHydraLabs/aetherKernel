@@ -309,6 +309,12 @@ CLOCK_DIMENS = {
     "large_clock_text_size": {"": "170dp", "h700dp": "200dp", "h800dp": "230dp"},
     "small_clock_text_size": {"": "100dp"},
 }
+# Shade header clock, ColorOS-like: bigger once the shade is pulled down. SystemUI
+# scales the 14 sp header clock by this factor (qs_header.xml's Transform, pivot
+# at the row's vertical centre; ShadeHeaderController pads the carrier text by the
+# same factor). 2.57 -> 3.2: digits about 32 dp tall, in a row as tall as the
+# status bar (120 px, 46 dp on the S20 FE), so they stay clear of the date below.
+HEADER_CLOCK_SCALE = ("2.57", "3.2")
 # Long press on the lock screen: straight to aetherOS' wallpaper and clock picker
 # (aetherSettings), as HyperOS does; AOSP has it off. SystemUI opens the picker
 # with ACTION_SET_WALLPAPER, limited to this package.
@@ -694,11 +700,20 @@ def main():
     files["SystemUI.apk"]["values/aetheros_clock.xml"] += (
         '    <bool name="long_press_keyguard_customize_lockscreen_enabled">true</bool>\n'
         f'    <string name="config_wallpaperPickerPackage" translatable="false">{WALLPAPER_PICKER}</string>\n')
+    res = "dimen/qqs_expand_clock_scale"
+    vals = {}
+    for layer in rom.layers("SystemUI.apk", res):
+        vals.update(layer.res.get(res, {}))
+    if vals != {"": HEADER_CLOCK_SCALE[0]}:
+        sys.exit(f"SystemUI.apk: {res} is {vals}, this was written for {HEADER_CLOCK_SCALE[0]}")
+    files["SystemUI.apk"]["values/aetheros_clock.xml"] += (
+        f'    <item name="qqs_expand_clock_scale" type="dimen" format="float">{HEADER_CLOCK_SCALE[1]}</item>\n')
     for rel in [r for r in files["SystemUI.apk"] if r.endswith("/aetheros_clock.xml")]:
         files["SystemUI.apk"][rel] = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
                                       + files["SystemUI.apk"][rel] + '</resources>\n')
     report.append("com.android.systemui           dimen/large,small_clock_text_size          larger clock")
     report.append("com.android.systemui           long press on the lock screen             aetherOS picker")
+    report.append(f"com.android.systemui           dimen/qqs_expand_clock_scale              shade clock x{HEADER_CLOCK_SCALE[1]}")
 
     # Build one overlay per target.
     built = []
