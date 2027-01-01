@@ -194,6 +194,7 @@ n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
 echo "$(ls "$W/apks" | wc -l) target APKs, $n ROM overlays"
 
 step "Magisk $MAGISK_VER"
+mkdir -p "$W/dl"
 [ -f "$W/dl/Magisk.apk" ] && echo "$MAGISK_SHA256  $W/dl/Magisk.apk" | sha256sum -c --quiet 2>/dev/null ||
   curl -fsSL -o "$W/dl/Magisk.apk" "$MAGISK_URL" || die "Magisk download failed"
 echo "$MAGISK_SHA256  $W/dl/Magisk.apk" | sha256sum -c --quiet || die "Magisk APK checksum differs"
@@ -348,17 +349,9 @@ python3 -I "$A/tools/mac_permissions.py" "$W/plat_mac_permissions-lineage.xml" "
 put system "$W/plat_mac_permissions.xml" /system/etc/selinux/plat_mac_permissions.xml "u:object_r:mac_perms_file:s0"
 close_part system
 
-step "system_ext: platform key"
-open_part system_ext
-resign system_ext
-close_part system_ext
-
-step "aetherOS SystemUI (code changes, Magisk module)"
-# LineageOS' SystemUI with aetherOS' smali patches (aetheros/systemui/patches.py),
-# signed with the platform key, shipped as a Magisk module that the zip installs
-# (flash.sh): the Magisk app can turn it off, and it turns itself off on a crash
-# loop or on another system. smali/baksmali: Google's, pinned with their
-# dependencies (aetheros/systemui/smali.deps).
+step "system_ext: platform key, aetherOS Updater"
+# smali/baksmali (Google's, pinned with their dependencies in
+# aetheros/systemui/smali.deps), for the Updater here and SystemUI below.
 mkdir -p "$W/dl/smali"
 while read -r g a v sum; do
   case "$g" in ''|'#'*) continue;; esac
@@ -375,6 +368,40 @@ while read -r g a v sum; do
   esac || die "download of $a $v failed"
   echo "$sum  $f" | sha256sum -c --quiet || die "$a-$v.jar differs from the pinned one"
 done < "$A/systemui/smali.deps"
+open_part system_ext
+resign system_ext
+# The Updater ("Software update"): LineageOS' with aetherOS' code changes
+# (aetheros/updater/patches.py: the picture at the top, iOS-blue buttons), signed
+# with the platform key; it takes the place of the re-signed one. Its prebuilt
+# oat files, made from LineageOS' dex, go.
+upd=$(awk -F'\t' '$1=="/priv-app/Updater/Updater.apk" {print $2}' "$W/system_ext.resigned")
+[ -n "$upd" ] || die "the Updater is not among system_ext's platform apps"
+python3 -I "$A/systemui/build_systemui.py" --dir "$A/updater" --apk "$W/apks/Updater.apk" --smali-tools "$W/dl/smali" \
+  --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
+  --out "$W/Updater-aetheros.apk" || die "aetherOS Updater build failed"
+cp "$W/Updater-aetheros.apk" "$upd"
+for d in $(debugfs -R "ls -p /priv-app/Updater/oat" "$W/system_ext.img" 2>/dev/null | awk -F/ '$6 != "" && $6 != "." && $6 != ".." {print $6}'); do
+  for f in $(debugfs -R "ls -p /priv-app/Updater/oat/$d" "$W/system_ext.img" 2>/dev/null | awk -F/ '$6 != "" && $6 != "." && $6 != ".." {print $6}'); do
+    echo "rm /priv-app/Updater/oat/$d/$f" >> "$W/system_ext.cmd"; echo "Updater: oat/$d/$f removed"
+  done
+done
+rm -rf "$W/upd-check" && mkdir -p "$W/upd-check/app" "$W/upd-check/framework"
+(cd "$W/upd-check/app" && unzip -q -o "$W/Updater-aetheros.apk" 'classes*.dex') || die "no dex in the Updater"
+(cd "$W/upd-check/framework" && unzip -q -o "$W/framework.jar" 'classes*.dex') || die "no dex in framework.jar"
+for d in "$W"/upd-check/*/classes*.dex; do
+  java -cp "$(ls "$W"/dl/smali/*.jar | tr '\n' ':')" com.android.tools.smali.baksmali.Main d -o "${d%.dex}" "$d" || die "baksmali $d"
+done
+python3 -I "$A/tools/check_linkage.py" --app "$W"/upd-check/app/classes*/ --framework "$W"/upd-check/framework/classes*/ \
+  --only dev/aetheros/updater || die "aetherOS' Updater code names framework methods this ROM lacks"
+rm -rf "$W/upd-check"
+close_part system_ext
+
+step "aetherOS SystemUI (code changes, Magisk module)"
+# LineageOS' SystemUI with aetherOS' smali patches (aetheros/systemui/patches.py),
+# signed with the platform key, shipped as a Magisk module that the zip installs
+# (flash.sh): the Magisk app can turn it off, and it turns itself off on a crash
+# loop or on another system. smali/baksmali: Google's, pinned with their
+# dependencies (aetheros/systemui/smali.deps), downloaded in the system_ext step.
 python3 -I "$A/systemui/build_systemui.py" --apk "$W/apks/SystemUI.apk" --smali-tools "$W/dl/smali" \
   --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
   --out "$W/SystemUI-aetheros.apk" || die "aetherOS SystemUI build failed"
@@ -493,6 +520,7 @@ put product "$SETTINGS_APK" /app/AetherSettings/AetherSettings.apk
 # aetherOS setup (aetheros/magisk/aetheros-setup.sh, run from the boot image at
 # every boot with Magisk) installs these when the zip could not in recovery.
 mkd product /etc/aetheros
+put product "$A/updater/update-hero.webp" /etc/aetheros/update-hero.webp   # the Updater's picture
 mkd product /etc/aetheros/modules
 echo "$BUILD_ID" > "$W/setup-build"
 put product "$W/setup-build" /etc/aetheros/build

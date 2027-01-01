@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Build aetherOS' SystemUI: LineageOS' SystemUI.apk with the code changes of
-patches.py, signed with aetherOS' platform key.
+patches.py, signed with aetherOS' platform key. With --dir, the same for another
+app: that directory's patches.py, java/, smali/ and stubs/ (Java classes the
+new code compiles against, never packaged: the app has the real ones), e.g.
+aetheros/updater for the Updater.
 
 Only classes*.dex change: every other entry of the APK (resources, manifest,
 native libraries) is copied byte for byte, so the overlays apply as before.
 
-usage: build_systemui.py --apk SystemUI.apk --smali-tools DIR --key platform.pk8
+usage: build_systemui.py [--dir DIR] --apk SystemUI.apk --smali-tools DIR --key platform.pk8
                          --cert platform.x509.pem --build-tools DIR --android-jar JAR --out OUT.apk
 """
 import argparse
+import importlib.util
 import glob
 import os
 import re
@@ -17,9 +21,6 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from patches import ADD, JAVA, PATCHES  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -41,7 +42,13 @@ def main():
     ap = argparse.ArgumentParser()
     for a in ("apk", "smali-tools", "key", "cert", "build-tools", "android-jar", "out"):
         ap.add_argument("--" + a, required=True)
+    ap.add_argument("--dir", default=HERE)
     o = ap.parse_args()
+    here = os.path.abspath(o.dir)
+    spec = importlib.util.spec_from_file_location("patches", os.path.join(here, "patches.py"))
+    patches = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(patches)
+    ADD, JAVA, PATCHES = patches.ADD, patches.JAVA, patches.PATCHES
     cp = os.path.join(o.smali_tools, "*")
     java = ["java", "-Xmx6g", "-cp", cp]
     work = tempfile.mkdtemp(prefix="systemui-")
@@ -79,20 +86,21 @@ def main():
         if any(os.path.exists(os.path.join(src[x], rel)) for x in dexes):
             sys.exit(f"build_systemui: {rel} already exists in SystemUI")
         os.makedirs(os.path.dirname(os.path.join(src[d], rel)), exist_ok=True)
-        shutil.copyfile(os.path.join(HERE, "smali", rel), os.path.join(src[d], rel))
+        shutil.copyfile(os.path.join(here, "smali", rel), os.path.join(src[d], rel))
         done.setdefault(d, []).append("new class " + rel)
         print(f"build_systemui: {rel}: added to {d}")
     # Java classes: javac against the SDK, d8, baksmali; every class they make
     # (inner and anonymous ones too) is added to the dex file given.
     new_classes = [(rel, d) for rel, d in ADD]
     if JAVA:
-        jsrc = [os.path.join(HERE, "java", rel) for rel, _ in JAVA]
+        jsrc = [os.path.join(here, "java", rel) for rel, _ in JAVA]
         cls = os.path.join(work, "java-classes")
         jdex = os.path.join(work, "java-dex")
         os.makedirs(cls)
         os.makedirs(jdex)
+        stubs = os.path.join(here, "stubs")
         run("javac", "-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8",
-            "-bootclasspath", o.android_jar, "-d", cls, *jsrc)
+            "-bootclasspath", o.android_jar, "-implicit:none", "-sourcepath", stubs, "-d", cls, *jsrc)
         classes = glob.glob(os.path.join(cls, "**", "*.class"), recursive=True)
         run(os.path.join(o.build_tools, "d8"), "--release", "--min-api", "34", "--lib", o.android_jar,
             "--output", jdex, *classes)

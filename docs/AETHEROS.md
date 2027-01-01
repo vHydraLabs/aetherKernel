@@ -154,6 +154,7 @@ tree's `rro_overlays` use. None of the target packages below declares
 | Volume panel | SystemUI `dimen/volume_dialog_*` (the vertical slider 52 × 254 dp in a 60 dp panel) | RRO: slider 64 × 280 dp, panel 72 dp (window 188 dp), panel corner 36 dp (a pill), floating sliders 32 dp, ringer button background 24 dp (a circle) |
 | AMOLED shade (optional) | framework `color/shade_panel_fg_color`, `shade_panel_bg_color` | A second, **non-static** overlay on `android` (`dev.aetheros.overlay.amoledShade`, no priority): the glass colours by day, opaque `#000000` at night. Without a `product/overlay/config/config.xml`, a non-static overlay is mutable and starts disabled; *Cortina AMOLED* in aetherSettings runs `cmd overlay enable/disable` as root (OverlayManager keeps the state across reboots) |
 | Recovery | LineageOS' recovery, `res/images` in its ramdisk (PNG: `logo_image`, `logo_image_switch`, `fastbootd`, 768 × 480 RGB; `loop00000..00029`, 600 × 600 palette) | `aetheros/recovery/recovery_art.py` draws them again in the same size and PNG kind, white on black: the "aether" wordmark in a pill with RECOVERY / FASTBOOTD under it (the switch image with its R and F marks), and the busy animation: the aether mark with an arc going round it. Only the images change: the menu's colours and texts are in the recovery binary and stay LineageOS' |
+| Software update page (Updater) | Compose; the card at the top (`deviceinfo/UpdaterCard.kt`) draws LineageOS' dot pattern with an AGSL shader in `drawWithCache`; buttons take Material 3's default `ButtonColors` | `aetheros/updater/patches.py` (smali, built like SystemUI's by `build_systemui.py --dir aetheros/updater`), helpers in `aetheros/updater/java/.../Hero.java`: the card shows `/product/etc/aetheros/update-hero.webp` (cover-scaled, dark fade under the chips), 150 dp taller, wordmark row hidden; *Check for updates*, the update's main action and *Changelog* filled in iOS 26 blue (#0088FF) with white text, the other buttons blue text. Without the picture the card keeps the pattern. In system_ext, signed with the platform key; its prebuilt oat files are removed (they were made from LineageOS' dex) |
 | Updater "Recent changes" | `Updater` `menu_changelog_url` (LineageOS' changes page) | RRO → `aetheros/ota/NOVEDADES.md` on GitHub: what each build brings, in Spanish, readable before installing. The update list itself has no field for notes (API v2 format) |
 | Settings home entry "aetherOS" | Settings injects tiles (`com.android.settings.action.EXTRA_SETTINGS`, category `com.android.settings.category.ia.homepage`) from **system** apps only | Aether Kernel Manager in `/system_ext/priv-app` declares the tile |
 | Quick Settings tiles | `TileService`s in the apps (added by the user from the tile editor) | Aether Kernel Manager: *Kernel profile* (each tap: Balanced, Battery Saver, Performance, Gaming), *Game mode*, *FPS meter*; aetherSettings: *Límite de carga* (each tap: none, 80, 85, 90 %) |
@@ -347,7 +348,8 @@ this runs and aetherOS stays without root and modules.
 Vendor and its blobs, odm, the ramdisk, firmware, thermal and voltage
 limits, SELinux enforcing (the policy itself; only `plat_mac_permissions.xml`
 gets one entry, see [Platform key](#platform-key)), the recovery's code.
-system_ext changes only by the platform re-signing (the changed SystemUI is a
+system_ext changes only by the platform re-signing and the Updater's code
+changes (the changed SystemUI is a
 Magisk module on /data, see [SystemUI code changes](#systemui-code-changes)). boot and
 dtbo: LineageOS' own, kernel included (the boot ramdisk is patched by Magisk in
 recovery). The installer keeps every LineageOS check.
@@ -391,7 +393,7 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 | `updater-script` | 5 `ui_print` lines |
 | `META-INF/com/android/metadata`, `metadata.pb` | `post-timestamp` = build time; `ota-property-files` recomputed for the new zip |
 | archive comment | whole-file signature (aetherOS release key), the format of AOSP's `signapk -w` |
-| `system_ext.new.dat.br`, `system_ext.transfer.list` | platform APKs re-signed ([Platform key](#platform-key)); hashtree regenerated |
+| `system_ext.new.dat.br`, `system_ext.transfer.list` | platform APKs re-signed ([Platform key](#platform-key)); the Updater with aetherOS' code changes; hashtree regenerated |
 | everything else | byte-identical to LineageOS' zip |
 
 About phone shows "aetherOS version: 27 Río de Janeiro (<build id>)"; the

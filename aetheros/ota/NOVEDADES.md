@@ -41,6 +41,7 @@ versión antes de instalarla.
 
 **Actualizaciones**
 - Esta página, en el menú de Actualizaciones.
+- La pantalla de actualización tiene la imagen de aetherOS arriba, con la versión abajo, y botones azules estilo iOS 26 para buscar, descargar e instalar y ver las novedades.
 
 ## 20261231-2205
 - Íconos nuevos en las apps del sistema, Kernel Manager y aetherSettings.

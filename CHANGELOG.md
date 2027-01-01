@@ -55,6 +55,8 @@
   the home app again, with aetherOS' spring launch and close motion and its
   home-screen blur. A phone still on Lawnchair goes back to it once and the
   Lawnchair left in /data is uninstalled.
+- Software update page: aetherOS' picture at the top, over the version chips,
+  and iOS 26 blue buttons (check for updates, download/install, changelog).
 - aetherKernel removed: boot and dtbo are LineageOS' own, with LineageOS'
   kernel (open source, built for this nightly). Aether Kernel Manager works
   with it through the standard kernel interfaces and shows only what that
