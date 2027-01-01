@@ -13,7 +13,6 @@ versión antes de instalarla.
 - Cortina AMOLED (opcional, en aetherSettings): en modo oscuro, la cortina es negra y opaca.
 - Color de acento en aetherSettings: Blanco, Grafito, Azul Río, Verde mar, Arena o Automático (del fondo).
 - Recovery con el logo y la animación de aetherOS.
-- Ajustes: íconos de la página principal con colores intensos y el símbolo en blanco, en vez de los tonos pastel de Pixel.
 - El verde azulado de LineageOS en Actualizaciones, el asistente inicial y Calendario ahora es el color de acento.
 - Pantalla de bloqueo: accesos a la linterna y la cámara, que se pueden cambiar en Fondo y estilo.
 
