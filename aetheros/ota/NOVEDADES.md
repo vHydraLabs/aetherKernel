@@ -24,6 +24,8 @@ versión antes de instalarla.
 - Dos fuentes nuevas para el reloj: Outfit y Space Grotesk.
 - Now Bar en la pantalla de bloqueo: una píldora de vidrio abajo con la música que suena (carátula, título y un botón de reproducir/pausa) o la carga de la batería mientras se carga.
 - Reproductor de música de la cortina en vidrio: la carátula se ve desenfocada detrás.
+- Vidrio líquido: la Now Bar, el reproductor de música y todo el vidrio de aetherSettings y Aether Kernel Manager refractan lo que tienen detrás en los bordes, con un borde de luz, como el vidrio de verdad. Las notificaciones tienen un borde de vidrio.
+- Módulo nuevo de Magisk, instalado de fábrica: los diálogos y menús de Android son de vidrio en todas las apps que los usan. Se puede apagar desde la app de Magisk.
 - Reloj más grande arriba de la cortina desplegada.
 - Lawnchair abre las apps con su propia animación: la app crece desde su ícono mientras el inicio se desenfoca detrás. Viene como módulo de Magisk y se apaga solo si Lawnchair se cuelga varias veces. Recientes y los gestos siguen como están.
 

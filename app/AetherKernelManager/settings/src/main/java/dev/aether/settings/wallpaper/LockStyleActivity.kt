@@ -1,5 +1,6 @@
 package dev.aether.settings.wallpaper
 
+import dev.aether.kernelmanager.ui.ios.liquid
 import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.Bitmap
@@ -307,7 +308,7 @@ private fun LockStyleScreen(shell: RootShell, onDone: () -> Unit) {
 @Composable
 private fun GlassPill(text: String, bold: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF)).border(1.dp, Color(0x4DFFFFFF), RoundedCornerShape(50))
+        Modifier.liquid(RoundedCornerShape(50), dark = true).clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF)).border(1.dp, Color(0x4DFFFFFF), RoundedCornerShape(50))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
     ) { Text(text, color = Color.White, fontSize = 15.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal) }
 }

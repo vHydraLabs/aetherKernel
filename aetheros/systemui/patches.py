@@ -51,7 +51,16 @@ PATCHES = [
      "invoke-static {p0, v0}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;",
      "invoke-static {p0, v0}, Lcom/android/systemui/aetheros/ClockFont;->typeface(Ljava/lang/String;I)Landroid/graphics/Typeface;",
      "clock font from aetherSettings"),
-    # Media player, frosted glass: its background artwork blurred (Glass.artwork), right
+    # Notification cards, liquid glass rim (Glass.rim): drawn right after the card's
+    # background, in its bounds and clip (NotificationBackgroundView.onDraw).
+    ("com/android/systemui/statusbar/notification/row/NotificationBackgroundView.smali",
+     "    invoke-virtual {v0, p1}, Landroid/graphics/drawable/Drawable;->draw(Landroid/graphics/Canvas;)V\n",
+     "    invoke-virtual {v0, p1}, Landroid/graphics/drawable/Drawable;->draw(Landroid/graphics/Canvas;)V\n\n"
+     "    invoke-static {p1, v0}, Lcom/android/systemui/aetheros/Glass;->rim(Landroid/graphics/Canvas;"
+     "Landroid/graphics/drawable/Drawable;)V    # aetherOS: glass rim\n",
+     "notification glass rim"),
+    # Media player, liquid glass: its background artwork blurred and refracted at the
+    # card's edge (Glass.artwork), right
     # where MediaControlPanel binds it (bindArtworkAndColors' lambda, on the main thread).
     (M + "MediaControlPanel$$ExternalSyntheticLambda23.smali",
      "    invoke-virtual {v2, v5, v5, v5, v5}, Landroid/widget/ImageView;->setPadding(IIII)V\n",
@@ -89,11 +98,11 @@ PATCHES = [
 # New classes written in Java (aetheros/systemui/java): compiled against the
 # public SDK (android.jar) with javac and d8, then added like the smali ones.
 JAVA = [
+    ("com/android/systemui/aetheros/Glass.java", "classes3.dex"),
     ("com/android/systemui/aetheros/NowBar.java", "classes3.dex"),
 ]
 
 ADD = [
     # (smali file under aetheros/systemui/smali, dex file it goes into)
     ("com/android/systemui/aetheros/ClockFont.smali", "classes3.dex"),
-    ("com/android/systemui/aetheros/Glass.smali", "classes3.dex"),
 ]

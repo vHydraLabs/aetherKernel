@@ -14,8 +14,9 @@ aetheros/build.sh --date 20261226        # downloads that nightly from download.
 aetheros/build.sh --zip lineage-24.0-20261226-nightly-r8q-signed.zip
 ```
 
-Linux only (debugfs, e2fsck, brotli, python3, java, the Android SDK with
-build-tools 37). About two minutes. Output in `out/aetheros/`:
+Linux only (debugfs, e2fsck, brotli, python3, java, javac, the Android SDK with
+build-tools 37; optional: skia-python, to compile the liquid glass shader).
+About 25 minutes. Output in `out/aetheros/`:
 `aetherOS-27-RioDeJaneiro-<build date>-<time>-r8q.zip`, its `.sha256`, and a
 `.json` feed entry.
 
@@ -270,9 +271,11 @@ With the platform key, SystemUI itself can be changed. `aetheros/systemui`:
   (`KeyguardTouchHandlingInteractor.onLongPress` sets `_shouldOpenSettings`, which
   `KeyguardSettingsViewBinder` answers with `navigateToLockScreenSettings`, in
   place of `_isMenuVisible`, the small "Customize" pill). The media player's
-  background artwork blurred 28 dp, frosted glass (`Glass.artwork`, called where
-  `MediaControlPanel` binds the artwork; `RenderEffect`, so text and buttons stay
-  sharp). The Now Bar added to the lock screen (`KeyguardRootView`'s constructor
+  background artwork blurred 28 dp and refracted at the card's edge, liquid glass
+  (`Glass.artwork`, called where `MediaControlPanel` binds the artwork;
+  `RenderEffect`, so text and buttons stay sharp). Notification cards get a thin
+  glass rim (`Glass.rim`, after `NotificationBackgroundView.onDraw` draws the
+  card). See [Glass](#glass). The Now Bar added to the lock screen (`KeyguardRootView`'s constructor
   calls `NowBar.attach`).
 - `java/`: classes written in Java (`JAVA` in `patches.py`), compiled by the build
   against the SDK's `android.jar` (javac, d8 `--min-api 34`, baksmali) and added
@@ -283,10 +286,11 @@ With the platform key, SystemUI itself can be changed. `aetheros/systemui`:
   hidden with nothing to show, with the screen off (always-on display) and in
   landscape. It sits 40 dp above the lock screen's indication text (r8q's overlay
   puts that 180 dp from the bottom, above the fingerprint sensor under the
-  screen). Glass: Android's own window blur behind the pill
-  (`ViewRootImpl.createBackgroundBlurDrawable`, 24 dp, by reflection; its alpha
-  follows the lock screen's fade) under 22 % white with a white hairline; without
-  it, the plain translucent pill. It is a full-size, non-clickable frame with its
+  screen). Glass: the lock screen wallpaper under the pill, blurred and refracted
+  (see [Glass](#glass)); with a live wallpaper, Android's own window blur behind
+  the pill (`ViewRootImpl.createBackgroundBlurDrawable`, 24 dp, by reflection;
+  its alpha follows the lock screen's fade) under 22 % white; without either, the
+  plain translucent pill. It is a full-size, non-clickable frame with its
   own view id (ConstraintSet needs one); only the play/pause button takes
   touches. Every error is logged (`aetherOS`) and hides the pill. Not in it:
   timers, calls and navigation (they need the notification listener).
@@ -387,11 +391,25 @@ colours and lowers their alpha (fg 0.32 → 0.20, bg 0.32 → 0.22, scrim 0.40 �
 0.28, light and dark): the panel goes from about 72 % to about 55 % opaque, so
 more of the blurred content shows through. Blur radius and GPU cost unchanged.
 
-Refraction (light bending at the edges, as in Apple's Liquid Glass) is shader
-code inside SystemUI and the launcher. SystemUI and Settings are signed with
-LineageOS' platform key (same certificate as framework-res), the launcher with
-another LineageOS key; changing their code means re-signing them, which Android
-rejects. It needs a build from LineageOS source with our own keys.
+Liquid glass (refraction: content near a glass edge sampled from further in, as
+a thick edge bends light, plus a specular rim lit from the top left) is one AGSL
+runtime shader, in two copies: `aetheros/systemui/java/.../Glass.java` (SystemUI)
+and `common/.../ui/ios/Glass.kt` (aetherSettings, Aether Kernel Manager).
+`aetheros/systemui/check_agsl.py` compiles it with Skia (skia-python), the
+engine that runs it on Android, and checks the copies are the same; build.sh
+runs it when skia-python is installed. A shader can only refract pixels its own
+window draws. What is behind a window (the shade's blur of the apps, a dialog's
+background) is SurfaceFlinger's, which only blurs, and no API (checked on the
+Android 17 SDK) lets a view read it; changing that means rebuilding
+SurfaceFlinger from source. So it refracts:
+
+| Where | What is refracted |
+|---|---|
+| Now Bar (lock screen) | the lock screen wallpaper under the pill (WallpaperManager, decoded off the main thread, centre-cropped as the lock screen shows it, box-blurred), tint 14 % white; window blur instead with a live wallpaper |
+| Media player (shade) | its own artwork, blurred 28 dp, refracted at the card's 30 dp corners (`RenderEffect` chain) |
+| aetherSettings, Aether Kernel Manager | every rounded `glass()` surface (tab bar, buttons, sheets, cards): the Haze-blurred page behind and, within the bezel (at most 14 dp), the content near the edge; edge-to-edge bars only blur |
+| Notification cards | no refraction (the blur behind is SurfaceFlinger's): a thin glass rim, brighter at the top (`Glass.rim`) |
+| Android's dialogs and menus, every app that uses them | no refraction: module `aetheros-liquidglass` (`aetheros/glass/build_module.py`), an overlay on framework-res: dialog background at 90 %, menus at 94 % with 16 dp corners, a sheen at the top and a thin rim. framework-res declares no overlayable resources, so a preinstalled overlay may change them. Turns itself off after three boots that did not complete. Apps with their own dialogs (AppCompat, Material, Compose) keep theirs |
 
 ## Still open
 

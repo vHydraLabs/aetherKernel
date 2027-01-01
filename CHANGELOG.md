@@ -49,6 +49,12 @@
 - Now Bar on the lock screen: a frosted glass pill with the music playing
   (cover, title, play/pause) or the charge level.
 - Media player in frosted glass (blurred cover behind it).
+- Liquid glass (refraction and a light rim, one AGSL shader): the Now Bar
+  refracts the lock screen wallpaper, the media player its cover, and every
+  glass surface of aetherSettings and Aether Kernel Manager the page behind.
+  Notification cards get a glass rim.
+- New Magisk module aetheros-liquidglass, installed by default: Android's own
+  dialogs and menus in glass, in every app that uses them.
 - Bigger clock in the shade header (3.2x).
 - Not tested on the phone yet.
 

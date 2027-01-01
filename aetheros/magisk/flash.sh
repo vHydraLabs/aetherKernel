@@ -12,9 +12,9 @@ print_title "Magisk $MAGISK_VER for aetherOS"
 
 is_mounted /data || mount /data || is_mounted /cache || mount /cache
 # aetherOS' Magisk modules (SystemUI, see aetheros/systemui; Lawnchair motion, see
-# aetheros/lawnchair): the previous build's go first, before anything here can
+# aetheros/lawnchair; liquid glass, see aetheros/glass): the previous build's go first, before anything here can
 # stop, so they never run on another system.
-for m in aetheros-systemui aetheros-lawnchair; do
+for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
   rm -rf /data/adb/modules/$m /data/adb/modules_update/$m 2>/dev/null
 done
 mount_partitions
@@ -75,6 +75,7 @@ install_module() {  # id, name, what stays without it
 }
 install_module aetheros-systemui "aetherOS SystemUI" "LineageOS' SystemUI stays"
 install_module aetheros-lawnchair "aetherOS Lawnchair motion" "Lawnchair stays as it is"
+install_module aetheros-liquidglass "aetherOS liquid glass" "dialogs and menus stay as they are"
 
 recovery_cleanup
 rm -rf $TMPDIR

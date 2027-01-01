@@ -451,6 +451,31 @@ EOP
 (cd "$W/lc-module" && rm -f "$W/z/aetheros/magisk/aetheros-lawnchair.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-lawnchair.zip" .)
 rm -rf "$W/lc-check"
 echo "aetherOS Lawnchair module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-lawnchair.zip") bytes"
+
+step "aetherOS liquid glass (Magisk module)"
+# System-wide glass where a module can reach it: the framework's dialog and menu
+# backgrounds, which every app drawing Android's own dialogs uses
+# (aetheros/glass/build_module.py). The liquid glass shader of SystemUI and the
+# apps is compiled with Skia first, if skia-python is installed.
+if python3 -c "import skia" 2>/dev/null; then
+  python3 -I "$A/systemui/check_agsl.py" || die "liquid glass shader does not compile"
+else
+  echo "warning: skia-python not installed: the liquid glass shader was not compiled here" >&2
+fi
+python3 -I "$A/glass/build_module.py" --framework-res "$W/apks/framework-res.apk" --out "$W/lg-module" \
+  --key "$KEYS/aetheros.pk8" --cert "$KEYS/aetheros.x509.pem" --build-tools "$BT" --android-jar "$JAR" \
+  || die "liquid glass module build failed"
+cat > "$W/lg-module/module.prop" <<EOP
+id=aetheros-liquidglass
+name=aetherOS liquid glass
+version=$BUILD_ID
+versionCode=$BUILD_TS
+author=aetherOS
+description=Android's own dialogs and menus in glass (translucent, with a light rim), in every app that uses them. Turn it off here to go back to the plain ones.
+aetherosFingerprint=$sysfp_new
+EOP
+(cd "$W/lg-module" && rm -f "$W/z/aetheros/magisk/aetheros-liquidglass.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-liquidglass.zip" .)
+echo "aetherOS liquid glass module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-liquidglass.zip") bytes"
 MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 
 step "product"
