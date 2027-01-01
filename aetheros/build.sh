@@ -228,13 +228,21 @@ done
 [ "$(unzip -p "$W/dl/Magisk.apk" assets/util_functions.sh | grep -m1 "^MAGISK_VER=")" = "MAGISK_VER='$MAGISK_VER'" ] \
   || die "Magisk APK is not version $MAGISK_VER"
 for fn in setup_flashable mount_partitions check_data get_flags find_boot_image api_level_arch_detect \
-          install_magisk recovery_cleanup; do
+          install_magisk recovery_cleanup flash_image run_migrations; do
   unzip -p "$W/dl/Magisk.apk" assets/util_functions.sh | grep -q "^$fn() {" || die "Magisk's util_functions.sh has no $fn"
 done
+# flash.sh runs boot_patch.sh itself (as install_magisk does) to add aetherOS'
+# setup to the ramdisk before the flash: it needs the ramdisk it leaves behind.
+bp=$(unzip -p "$W/dl/Magisk.apk" assets/boot_patch.sh)
+for want in '^ *RAMDISK=ramdisk.cpio$' '"mkdir 0750 overlay.d/sbin"' '^./magiskboot repack "\$BOOTIMAGE"'; do
+  grep -qE -- "$want" <<< "$bp" || die "Magisk's boot_patch.sh has no $want"
+done
+! grep -q "magiskboot cleanup" <<< "$bp" || die "Magisk's boot_patch.sh cleans up: flash.sh needs its ramdisk"
 rm -rf "$W/z/aetheros/magisk" && mkdir -p "$W/z/aetheros/magisk"
 cp "$W/dl/Magisk.apk" "$W/z/aetheros/magisk/magisk.zip"
 unzip -p "$W/dl/Magisk.apk" lib/arm64-v8a/libbusybox.so > "$W/z/aetheros/magisk/busybox"
-cp "$A/magisk/install.sh" "$A/magisk/flash.sh" "$A/magisk/magisk-app.sh" "$W/z/aetheros/magisk/"
+cp "$A/magisk/install.sh" "$A/magisk/flash.sh" "$A/magisk/magisk-app.sh" \
+   "$A/magisk/aetheros-setup.rc" "$A/magisk/aetheros-setup.sh" "$W/z/aetheros/magisk/"
 MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 
 step "Keys"
@@ -476,6 +484,16 @@ aetherosFingerprint=$sysfp_new
 EOP
 (cd "$W/lg-module" && rm -f "$W/z/aetheros/magisk/aetheros-liquidglass.zip" && zip -qr -X "$W/z/aetheros/magisk/aetheros-liquidglass.zip" .)
 echo "aetherOS liquid glass module: $(stat -c %s "$W/z/aetheros/magisk/aetheros-liquidglass.zip") bytes"
+# Magisk's module installer in each module zip (META-INF, as Magisk's module
+# template has it), so the Magisk app can also install them by hand.
+mkdir -p "$W/modmeta/META-INF/com/google/android"
+unzip -p "$W/dl/Magisk.apk" assets/module_installer.sh > "$W/modmeta/META-INF/com/google/android/update-binary"
+echo "#MAGISK" > "$W/modmeta/META-INF/com/google/android/updater-script"
+grep -q "install_module" "$W/modmeta/META-INF/com/google/android/update-binary" || die "Magisk's module_installer.sh has no install_module"
+for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
+  (cd "$W/modmeta" && zip -qr -X "$W/z/aetheros/magisk/$m.zip" META-INF)
+  unzip -l "$W/z/aetheros/magisk/$m.zip" | grep -q "META-INF/com/google/android/update-binary" || die "$m.zip has no installer"
+done
 MAGISK_ENTRIES=$(cd "$W/z" && for f in aetheros/magisk/*; do echo "+$f"; done)
 
 step "product"
@@ -553,6 +571,16 @@ mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 mkd product /app/AetherSettings
 put product "$SETTINGS_APK" /app/AetherSettings/AetherSettings.apk
+# aetherOS setup (aetheros/magisk/aetheros-setup.sh, run from the boot image at
+# every boot with Magisk) installs these when the zip could not in recovery.
+mkd product /etc/aetheros
+mkd product /etc/aetheros/modules
+echo "$BUILD_ID" > "$W/setup-build"
+put product "$W/setup-build" /etc/aetheros/build
+put product "$W/dl/Magisk.apk" /etc/aetheros/Magisk.apk
+for m in aetheros-systemui aetheros-lawnchair aetheros-liquidglass; do
+  put product "$W/z/aetheros/magisk/$m.zip" "/etc/aetheros/modules/$m.zip"
+done
 resign product
 close_part product
 

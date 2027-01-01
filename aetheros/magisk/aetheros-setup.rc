@@ -1,0 +1,12 @@
+# aetherOS setup: added to the boot image's ramdisk (overlay.d) when the aetherOS
+# zip installs Magisk (flash.sh). magiskinit adds it to init.rc ahead of Magisk's
+# own rc (native/src/init/rootdir.cpp), so the post-fs-data step runs before
+# Magisk loads its modules: modules installed there are active at that boot.
+# It runs in Magisk's SELinux domain, as Magisk's own steps do. Only a boot with
+# Magisk runs it.
+
+on post-fs-data
+    exec u:r:magisk:s0 0 0 -- /system/bin/sh ${MAGISKTMP}/aetheros-setup.sh post-fs-data
+
+on property:sys.boot_completed=1
+    exec_background u:r:magisk:s0 0 0 -- /system/bin/sh ${MAGISKTMP}/aetheros-setup.sh boot-completed

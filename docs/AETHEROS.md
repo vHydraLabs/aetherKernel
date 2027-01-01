@@ -311,12 +311,45 @@ With the platform key, SystemUI itself can be changed. `aetheros/systemui`:
 - Shipped as a Magisk module, not in system_ext, so it can be undone from the
   phone: `/data/adb/modules/aetheros-systemui` (`system/system_ext/priv-app/SystemUI`,
   `.replace`), installed by the zip after Magisk (`aetheros/magisk/flash.sh`,
-  which first removes the previous build's). Off switch: the module in the Magisk
+  which first removes the previous build's) or, when it cannot, at the first
+  boot (see [aetherOS' Magisk modules](#aetheros-magisk-modules)). Off switch: the module in the Magisk
   app. It turns itself off (Magisk's `disable` flag) when the system fingerprint
   is not the build's, when three boots in a row did not reach a stable SystemUI,
   or when SystemUI restarts three times within two minutes of boot (then it
   reboots once, into LineageOS' SystemUI). Log: `/data/adb/aetheros/systemui-guard.log`.
 - Not tested on the phone yet.
+
+## aetherOS' Magisk modules
+
+Three, installed by default: `aetheros-systemui` (SystemUI above),
+`aetheros-lawnchair` (Lawnchair launch animation) and `aetheros-liquidglass`
+(dialogs and menus, see [Glass](#glass)). Each is built for one aetherOS build:
+it turns itself off on any other (`aetherosFingerprint` in its `module.prop`).
+
+The zip installs them in recovery only when `/data/adb` is there and readable
+(Magisk's `check_data`): not after Format Data (the directory does not exist
+yet), nor when recovery cannot decrypt `/data`. The first build (20261231-2205)
+and 20270101-1721 skipped them then without a word, and the Magisk app too.
+Since then:
+
+- `/product/etc/aetheros/` holds the modules, the Magisk APK and the build id.
+- `flash.sh` runs Magisk's `boot_patch.sh` itself (as Magisk's `install_magisk`
+  does) and, before flashing, adds `aetheros-setup.rc` and `aetheros-setup.sh` to
+  the ramdisk's `overlay.d`, Magisk's documented way to add init scripts
+  (docs/guides.md, Root Directory Overlay System). magiskinit writes them into
+  init.rc ahead of Magisk's own rc (`native/src/init/rootdir.cpp`), in Magisk's
+  SELinux domain.
+- At `post-fs-data`, before Magisk loads its modules, `aetheros-setup.sh`
+  installs every module of this build that is not there (`/data/adb/modules`),
+  so they are active at that same boot. At `boot_completed` it installs the
+  Magisk app if missing. Once per build: a module or the app removed by hand
+  stays removed until the next build. Log: `/data/adb/aetheros/setup.log`.
+- Each module zip carries Magisk's module installer (`META-INF`, from the APK's
+  `module_installer.sh`), so it can also be installed from the Magisk app
+  (Modules → Install from storage).
+
+Only a boot with Magisk runs it: if Magisk could not be installed, nothing of
+this runs and aetherOS stays without root and modules.
 
 ## Not changed
 

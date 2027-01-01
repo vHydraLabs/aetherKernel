@@ -55,6 +55,12 @@
   Notification cards get a glass rim.
 - New Magisk module aetheros-liquidglass, installed by default: Android's own
   dialogs and menus in glass, in every app that uses them.
+- Fix: aetherOS' Magisk modules and the Magisk app were skipped without a word
+  when recovery could not reach /data/adb (after Format Data, or with /data
+  encrypted). The boot image now carries aetherOS setup (Magisk's overlay.d),
+  which installs them at the first boot from /product/etc/aetheros, before
+  Magisk loads its modules. The module zips can also be installed from the
+  Magisk app.
 - Bigger clock in the shade header (3.2x).
 - Not tested on the phone yet.
 

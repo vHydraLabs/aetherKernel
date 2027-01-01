@@ -42,7 +42,31 @@ rm -f $MAGISKBIN/bootctl $MAGISKBIN/main.jar \
   $MAGISKBIN/module_installer.sh $MAGISKBIN/uninstaller.sh
 chmod -R 755 $MAGISKBIN
 
-install_magisk
+# Magisk's install_magisk, plus aetherOS' setup in the ramdisk's overlay.d
+# (aetheros-setup.rc/.sh): at every boot with Magisk it installs this build's
+# modules and the Magisk app when this zip could not (no /data/adb here).
+cd $MAGISKBIN
+SOURCEDMODE=true
+. ./boot_patch.sh "$BOOTIMAGE"
+if [ -f "$D/aetheros-setup.rc" ] && [ -f "$D/aetheros-setup.sh" ] && ./magiskboot cpio $RAMDISK \
+    "add 0644 overlay.d/aetheros-setup.rc $D/aetheros-setup.rc" \
+    "add 0755 overlay.d/sbin/aetheros-setup.sh $D/aetheros-setup.sh" \
+  && ./magiskboot repack "$BOOTIMAGE"; then
+  ui_print "- aetherOS setup added to the boot image"
+else
+  ui_print "! aetherOS setup could not be added: Magisk only"
+  ./magiskboot repack "$BOOTIMAGE" || abort "! Unable to repack boot image"
+fi
+ui_print "- Flashing new boot image"
+flash_image new-boot.img "$BOOTIMAGE"
+case $? in
+  1) abort "! Insufficient partition size" ;;
+  2) abort "! $BOOTIMAGE is read only" ;;
+esac
+./magiskboot cleanup
+rm -f new-boot.img
+run_migrations
+cd /
 
 # The Magisk app: installed at the first boot by a service.d script (see
 # magisk-app.sh), as Magisk accepts only an app in /data/app.
@@ -54,7 +78,7 @@ if [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/magisk-app.sh" ]; then
   chmod 755 /data/adb/service.d/aetheros-magisk-app.sh
   ui_print "- The Magisk app installs itself at the first boot"
 else
-  ui_print "- /data is not available here: install the Magisk app by hand"
+  ui_print "- The Magisk app installs itself at the first boot (aetherOS setup)"
 fi
 
 # aetherOS' Magisk modules: SystemUI with aetherOS' code changes, and Lawnchair's
@@ -62,9 +86,14 @@ fi
 # turns itself off after a crash loop or failed boots (its module/service.sh).
 install_module() {  # id, name, what stays without it
   local M=/data/adb/modules/$1
-  [ "$MAGISKBIN" = "/data/adb/magisk" ] && [ -f "$D/$1.zip" ] || return 0
+  [ -f "$D/$1.zip" ] || return 0
+  if [ "$MAGISKBIN" != "/data/adb/magisk" ]; then
+    ui_print "- $2: installed at the first boot (/data/adb is not available here)"
+    return 0
+  fi
   mkdir -p $M
   if $BBBIN unzip -o "$D/$1.zip" -d $M >&2; then
+    rm -rf $M/META-INF
     set_perm_recursive $M 0 0 0755 0644
     chmod 755 $M/post-fs-data.sh $M/service.sh
     ui_print "- $2 installed (Magisk module)"
