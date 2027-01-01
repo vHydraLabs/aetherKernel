@@ -62,6 +62,11 @@ MAGISK_VER=31.1
 MAGISK_URL=https://github.com/topjohnwu/Magisk/releases/download/v$MAGISK_VER/Magisk-v$MAGISK_VER.apk
 MAGISK_SHA256=89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7
 MAGISK_CERT_SHA256=b4cb83b4dad99f997dbe872f013aa16c14eec41d167021f371f7e1330f273ee6
+# LineageOS' platform certificate (framework-res.apk). Every APK of system,
+# system_ext and product signed with it is re-signed with aetherOS' platform key
+# (aetheros/tools/resign_platform.py), so aetherOS can ship its own builds of
+# platform apps. A new certificate in a LineageOS build stops the build.
+LINEAGE_PLATFORM_SHA256=59988fff31e2f85fbaddc5b37704be97d1c5b7db72a4fb2ed5f07b58ccf20ccf
 # LineageOS' own mirrors of AOSP's tools (pinned).
 MKBOOTIMG_REPO=https://github.com/LineageOS/android_system_tools_mkbootimg.git
 MKBOOTIMG_REV=808ecd09666ffe0ff5800f02af693abce56eb395
@@ -155,6 +160,10 @@ dumpf() {  # image path name
 }
 dumpf system /system/framework/org.lineageos.platform-res.apk platform-res.apk
 dumpf system /system/framework/framework-res.apk framework-res.apk
+"$BT/apksigner" verify --print-certs-pem "$W/apks/framework-res.apk" 2>/dev/null \
+  | sed -n '/BEGIN CERT/,/END CERT/p' > "$W/lineage-platform.x509.pem"
+[ "$(openssl x509 -in "$W/lineage-platform.x509.pem" -outform DER | sha256sum | cut -d' ' -f1)" = "$LINEAGE_PLATFORM_SHA256" ] \
+  || die "framework-res.apk is not signed with LineageOS' known platform certificate"
 dumpf system /system/app/AdvancedDisplay/AdvancedDisplay.apk AdvancedDisplay.apk
 for a in LineageSetupWizard Updater LineageParts Settings LineageSettingsProvider Launcher3QuickStep SystemUI; do
   dumpf system_ext /priv-app/$a/$a.apk $a.apk
@@ -169,13 +178,24 @@ debugfs -R "rdump /overlay $W/rom-overlays/system_ext" "$W/system_ext.img" 2>/de
 mkdir -p "$W/vendor-fs"
 fsck.erofs --extract="$W/vendor-fs" "$W/vendor.img" >/dev/null
 cp -r "$W/vendor-fs/overlay/." "$W/rom-overlays/vendor/"
+# vendor (EROFS) is not changed: its APKs with LineageOS' platform certificate keep
+# it. None may share a UID with the re-signed apps (Android stops at boot on a shared
+# user whose members' signatures differ); vendor_mac_permissions.xml keeps giving
+# them seinfo platform by LineageOS' certificate.
+while read -r v; do
+  [ "$("$BT/apksigner" verify --print-certs "$v" 2>/dev/null | grep -m1 'certificate SHA-256' | awk '{print $NF}')" = \
+    "$LINEAGE_PLATFORM_SHA256" ] || continue
+  "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$v" | grep -q "sharedUserId" \
+    && die "vendor: ${v#"$W/vendor-fs"} has LineageOS' platform certificate and a shared UID"
+  echo "vendor: ${v#"$W/vendor-fs"} keeps LineageOS' platform certificate"
+done < <(find "$W/vendor-fs" -name "*.apk")
 # The Updater compares ro.build.date.utc. system and product set it (product is
 # loaded last and wins; both are changed below); system_ext and vendor must not.
 debugfs -R "cat /etc/build.prop" "$W/system_ext.img" 2>/dev/null | grep -q "^ro.build.date.utc=" &&
   die "system_ext sets ro.build.date.utc: change it there too"
 grep -qs "^ro.build.date.utc=" "$W/vendor-fs/build.prop" "$W/vendor-fs/default.prop" &&
   die "vendor sets ro.build.date.utc: change it there too"
-rm -rf "$W/vendor-fs" "$W/vendor.img" "$W/system_ext.img"
+rm -rf "$W/vendor-fs" "$W/vendor.img"
 n=$(find "$W/rom-overlays" -name "*.apk" | wc -l)
 [ "$n" -gt 40 ] || die "only $n ROM overlays found"
 echo "$(ls "$W/apks" | wc -l) target APKs, $n ROM overlays"
@@ -229,6 +249,15 @@ newkey() {  # name subject
 }
 newkey aetheros "/O=aetherOS/CN=aetherOS overlays"
 newkey releasekey "/O=aetherOS/CN=aetherOS release"
+newkey platform "/O=aetherOS/CN=aetherOS platform"
+# Platform re-signing: <part> queues a put for every APK of the partition signed
+# with LineageOS' platform certificate, re-signed with aetherOS' platform key.
+resign() {  # part
+  python3 -I "$A/tools/resign_platform.py" --image "$W/$1.img" --part "$1" \
+    --old-cert "$W/lineage-platform.x509.pem" --key "$KEYS/platform.pk8" --cert "$KEYS/platform.x509.pem" \
+    --build-tools "$BT" --out "$W/resigned" > "$W/$1.resigned" || die "re-signing $1 failed"
+  while IFS=$'\t' read -r remote local; do put "$1" "$local" "$remote"; done < "$W/$1.resigned"
+}
 
 step "Assets"
 mkdir -p "$W/assets"
@@ -259,11 +288,13 @@ open_part() {  # part
   avbtool erase_footer --image "$img"
   : > "$W/$1.cmd"; : > "$W/$1.checks"
 }
-put() {  # part local remote
+put() {  # part local remote [SELinux label, default $LABEL]
+  local label=${4:-$LABEL} lf=$W/label
+  if [ "$label" != "$LABEL" ]; then lf=$W/label.${label//[^a-z_]/_}; printf '%s\0' "$label" > "$lf"; fi
   printf 'rm %s\nwrite %s %s\n' "$3" "$2" "$3" >> "$W/$1.cmd"
   printf 'sif %s mode 0100644\nsif %s uid 0\nsif %s gid 0\nsif %s mtime %s\nea_set -f %s %s security.selinux\n' \
-    "$3" "$3" "$3" "$3" "$MTIME" "$W/label" "$3" >> "$W/$1.cmd"
-  echo "$3 $2" >> "$W/$1.checks"
+    "$3" "$3" "$3" "$3" "$MTIME" "$lf" "$3" >> "$W/$1.cmd"
+  echo "$3 $2 $label" >> "$W/$1.checks"
 }
 mkd() {  # part remote
   printf 'mkdir %s\nsif %s mode 040755\nsif %s uid 0\nsif %s gid 0\nsif %s mtime %s\nea_set -f %s %s security.selinux\n' \
@@ -275,10 +306,11 @@ close_part() {  # part
   e2fsck -fn "$img" > "$W/$1.e2fsck.log" 2>&1 || { cat "$W/$1.e2fsck.log"; die "e2fsck found errors in $1"; }
   ! grep -q "Fix? no" "$W/$1.e2fsck.log" || { cat "$W/$1.e2fsck.log"; die "e2fsck reports problems in $1"; }
   echo "$1: $(tail -1 "$W/$1.e2fsck.log")"
-  while read -r remote local; do
+  while read -r remote local label; do
     debugfs -R "dump $remote $W/check" "$img" 2>/dev/null
     cmp -s "$W/check" "$local" || die "$1:$remote does not read back as written"
-    debugfs -R "ea_get $remote security.selinux" "$img" 2>/dev/null | grep -q "$LABEL" || die "$1:$remote has no SELinux label"
+    debugfs -R "ea_get $remote security.selinux" "$img" 2>/dev/null | grep -qF "\"$label\\000\"" \
+      || die "$1:$remote does not have the SELinux label $label"
   done < "$W/$1.checks"
   rm -f "$W/check"
   avbtool add_hashtree_footer --image "$img" --partition_size "$(cat "$W/$1.size")" --partition_name "$1" \
@@ -313,7 +345,21 @@ debugfs -R "dump /system/etc/security/otacerts.zip $W/otacerts-lineage.zip" "$W/
 python3 -I "$A/tools/otacerts.py" "$W/otacerts-lineage.zip" "$KEYS/releasekey.x509.pem" "$W/otacerts.zip"
 put system "$W/system-build.prop" /system/build.prop
 put system "$W/otacerts.zip" /system/etc/security/otacerts.zip
+# Platform key: the framework and every platform app of system, and SELinux's
+# seinfo "platform" for aetherOS' certificate too (LineageOS' stays, for the APEX
+# and vendor apps that keep it).
+rm -rf "$W/resigned"
+resign system
+debugfs -R "cat /system/etc/selinux/plat_mac_permissions.xml" "$W/system.img" > "$W/plat_mac_permissions-lineage.xml" 2>/dev/null
+python3 -I "$A/tools/mac_permissions.py" "$W/plat_mac_permissions-lineage.xml" "$W/lineage-platform.x509.pem" \
+  "$KEYS/platform.x509.pem" "$W/plat_mac_permissions.xml" || die "plat_mac_permissions.xml"
+put system "$W/plat_mac_permissions.xml" /system/etc/selinux/plat_mac_permissions.xml "u:object_r:mac_perms_file:s0"
 close_part system
+
+step "system_ext: platform key"
+open_part system_ext
+resign system_ext
+close_part system_ext
 
 step "product"
 open_part product
@@ -389,6 +435,7 @@ mkd product /app/AetherKernelManager
 put product "$APK" /app/AetherKernelManager/AetherKernelManager.apk
 mkd product /app/AetherSettings
 put product "$SETTINGS_APK" /app/AetherSettings/AetherSettings.apk
+resign product
 close_part product
 
 step "boot: aetherKernel"
@@ -491,7 +538,8 @@ NAME=aetherOS-$VERSION-$CODENAME_ASCII-$BUILD_ID-$DEVICE
 Z=$OUT/$NAME.zip
 changed="META-INF/com/android/metadata META-INF/com/android/metadata.pb
   META-INF/com/google/android/updater-script boot.img recovery.img
-  system.new.dat.br system.transfer.list product.new.dat.br product.transfer.list"
+  system.new.dat.br system.transfer.list system_ext.new.dat.br system_ext.transfer.list
+  product.new.dat.br product.transfer.list"
 [ $DTBO_CHANGED = 1 ] && changed="$changed dtbo.img"
 changed="$changed $MAGISK_ENTRIES"
 python3 -I "$A/tools/assemble_zip.py" "$LOS_ZIP" "$W/z" "$W/unsigned.zip" $changed

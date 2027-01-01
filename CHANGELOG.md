@@ -23,6 +23,11 @@
 - LineageOS' teal in Updater, the setup wizard and Calendar replaced by the
   accent colour.
 - Lock screen: flashlight and camera shortcuts, changeable in Wallpaper & style.
+- The whole platform (framework, SystemUI, Settings and the other platform
+  apps, 71 APKs) is signed with aetherOS' own platform key instead of
+  LineageOS', so SystemUI and Settings can be changed beyond overlays.
+  Updating without a wipe should work (Android keeps the data of system apps
+  whose signature changed); if it does not boot, Format Data.
 - Not tested on the phone yet.
 
 ### Build 20261231-2205

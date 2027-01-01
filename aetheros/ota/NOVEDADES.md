@@ -16,6 +16,9 @@ versión antes de instalarla.
 - El verde azulado de LineageOS en Actualizaciones, el asistente inicial y Calendario ahora es el color de acento.
 - Pantalla de bloqueo: accesos a la linterna y la cámara, que se pueden cambiar en Fondo y estilo.
 
+**Sistema**
+- aetherOS firma todo el sistema con su propia clave en vez de la de LineageOS. Es la base para cambiar SystemUI y Ajustes más allá de los overlays. Debería actualizarse sin borrar datos; si no arranca, hay que formatear datos (Format Data) desde el recovery. Hacé una copia de seguridad antes.
+
 **Aether Kernel Manager**
 - Pestaña Apps: perfil del kernel y 60/120 Hz por app, modo juego y medidor de FPS.
 - Botones en la cortina: perfil del kernel, modo juego, medidor de FPS y, en aetherSettings, límite de carga.

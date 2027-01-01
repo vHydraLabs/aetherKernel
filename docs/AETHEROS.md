@@ -207,10 +207,54 @@ A clean aetherOS install has no `su`. Two options for the app:
    SELinux CIL; `init` then recompiles the policy at boot because the
    precompiled hash no longer matches. Planned for a later version.
 
+## Platform key
+
+Android gives an app the platform's `signature` permissions only if it is signed
+with the framework's certificate (`framework-res.apk`). LineageOS signs the
+framework and its platform apps with its own key, which aetherOS does not have,
+so a changed SystemUI or Settings could not be installed in their place. The
+build therefore signs the whole platform again with aetherOS' own key
+(`$KEYS/platform.pk8`, made on the first run like the other keys; **keep it**):
+
+- `aetheros/tools/resign_platform.py` finds every APK of system, system_ext and
+  product signed with LineageOS' platform certificate (its SHA-256 is pinned in
+  `build.sh`; a LineageOS build with another one stops the build) and signs it
+  with the aetherOS key: same schemes (v3 only, as LineageOS'), ZIP entries
+  untouched (`--alignment-preserved`, checked entry by entry), new signature
+  verified. On lineage-24.0-20261226: 71 APKs (43 system, 25 system_ext, 3
+  product): the framework, lineage-sdk, SystemUI, Settings, the phone stack,
+  Updater, LineageParts, the setup wizard and the rest of the platform set.
+  Preopted code (odex/vdex) stays valid: it is tied to the dex files, not the
+  signature.
+- Left with LineageOS' certificate, because they cannot be signed again without
+  rebuilding their container: three apps inside APEXes (PermissionController,
+  DeviceLockController, OnDevicePersonalization; Mainline modules that Google
+  signs with its own keys on its phones, so they need no platform signature:
+  PermissionController's signature permissions come through its `installer`,
+  `privileged`, `role` and `preinstalled` flags) and two Qualcomm apps on vendor
+  (CACertService, TimeService). The build stops if one of them has a
+  `sharedUserId`: Android stops at boot when the members of a shared user have
+  different signatures (`ReconcilePackageUtils`, lineage-24.0). Every
+  platform-signed shared user (system, phone, systemui, shell, se, emergency) is
+  entirely on the re-signed partitions.
+- SELinux: `plat_mac_permissions.xml` maps LineageOS' platform certificate to
+  seinfo `platform` (so platform apps run in `platform_app`/`system_app`). The
+  same entry is added for aetherOS' certificate; LineageOS' stays, as do
+  `vendor_mac_permissions.xml`'s, so the apps above keep their domain
+  (`aetheros/tools/mac_permissions.py`).
+- Updating from an earlier aetherOS or from LineageOS without wiping: when a
+  system app's signature changes in an update, Android takes the new one and
+  keeps the app's data ("System package … signature changed; retaining data.",
+  `ReconcilePackageUtils`), shared users included, as long as all their members
+  agree within one boot. Not yet tried on the phone: have a backup, and if it does
+  not boot, Format Data.
+
 ## Not changed
 
-Vendor and its blobs, system_ext, odm, the ramdisk, firmware, thermal
-and voltage limits, SELinux enforcing, the recovery. dtbo: aetherKernel's is
+Vendor and its blobs, odm, the ramdisk, firmware, thermal and voltage
+limits, SELinux enforcing (the policy itself; only `plat_mac_permissions.xml`
+gets one entry, see [Platform key](#platform-key)), the recovery's code.
+system_ext changes only by the platform re-signing. dtbo: aetherKernel's is
 byte-identical to LineageOS' for this build, so it is kept (the script replaces
 it only if they differ). The installer keeps every LineageOS check.
 
@@ -259,6 +303,7 @@ SHA-256 `b6932284cfedf1e8…` as published by download.lineageos.org.
 | `updater-script` | 5 `ui_print` lines |
 | `META-INF/com/android/metadata`, `metadata.pb` | `post-timestamp` = build time; `ota-property-files` recomputed for the new zip |
 | archive comment | whole-file signature (aetherOS release key), the format of AOSP's `signapk -w` |
+| `system_ext.new.dat.br`, `system_ext.transfer.list` | platform APKs re-signed ([Platform key](#platform-key)); hashtree regenerated |
 | everything else | byte-identical to LineageOS' zip |
 
 About phone shows "aetherOS version: 27 Río de Janeiro (<build id>)"; the
